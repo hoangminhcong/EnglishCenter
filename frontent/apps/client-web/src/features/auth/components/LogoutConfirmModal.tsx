@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 interface LogoutConfirmModalProps {
   open: boolean
   loggingOut?: boolean
+  error?: string
   onCancel: () => void
   onConfirm: () => void
 }
@@ -10,6 +11,7 @@ interface LogoutConfirmModalProps {
 export default function LogoutConfirmModal({
   open,
   loggingOut = false,
+  error,
   onCancel,
   onConfirm,
 }: LogoutConfirmModalProps) {
@@ -50,6 +52,7 @@ export default function LogoutConfirmModal({
           Bạn sẽ cần đăng nhập lại để tiếp tục theo dõi khóa học của mình và xem lịch sử bài làm.
         </p>
 
+        {error && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
         <div className="flex flex-col-reverse justify-end gap-2.5 sm:flex-row">
           <button
             ref={stayBtnRef}

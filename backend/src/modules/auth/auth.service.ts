@@ -78,22 +78,94 @@ export function buildClientSessionDto(
   };
 }
 
+export async function registerStudentPortal(
+  input: RegisterStudentBody,
+): Promise<RegisteredStudentUserDto> {
+  // [ĐĂNG KÝ - Bước 3.1] Băm mật khẩu bằng scrypt + salt ngẫu nhiên trước khi lưu DB
+  const passwordHash = await hashPassword(input.password);
+
+  // [ĐĂNG KÝ - Bước 3.2] Mở transaction trên 1 kết nối DB riêng để đảm bảo tạo đủ 3 bảng hoặc rollback toàn bộ
+  const client = await pool.connect();
+  let created: UserIdentityRecord;
+  try {
+    await client.query('BEGIN');
+    created = await userService.createStudentAccount(
+      {
+        fullName: input.fullName,
+        username: input.username,
+        email: input.email,
+        phone: input.phone,
+        passwordHash,
+      },
+      client,
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  // [ĐĂNG KÝ - Bước 6.1] Lược bỏ passwordHash và trả DTO học viên vừa tạo cho controller
+  return {
+    id: created.id,
+    username: created.username,
+    fullName: created.displayName,
+    email: created.email,
+    phone: created.phone,
+    role: 'student',
+    accountType: 'STUDENT',
+    portal: 'CLIENT',
+    accountStatus: created.status,
+    defaultLandingRoute: DEFAULT_STUDENT_LANDING_ROUTE,
+    ...(created.avatarUrl ? { avatarUrl: created.avatarUrl } : {}),
+    createdAt: created.createdAt,
+  };
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 export async function loginStudentPortal(
   input: LoginBody,
   meta: { ipAddress?: string; userAgent?: string } = {},
 ): Promise<LoginServiceResult> {
+  // [ĐĂNG NHẬP - Bước 3.1] Tìm tài khoản theo username hoặc email (không phân biệt hoa-thường)
   const identity = await userService.findByIdentifier(input.identifier);
   if (!identity) {
     throw AppError.unauthorized('Tên đăng nhập hoặc mật khẩu không chính xác.');
   }
 
+  // [ĐĂNG NHẬP - Bước 3.2] Đối chiếu mật khẩu nhập vào với passwordHash (scrypt) trong DB
   const passwordValid = await verifyPassword(input.password, identity.passwordHash);
   if (!passwordValid) {
     throw AppError.unauthorized('Tên đăng nhập hoặc mật khẩu không chính xác.');
   }
 
+  // [ĐĂNG NHẬP - Bước 3.3] Chặn tài khoản đang bị khóa, vô hiệu hóa hoặc chưa kích hoạt (trả 403)
   assertAccountCanAuthenticate(identity);
 
+  // [ĐĂNG NHẬP - Bước 3.4] Nếu tài khoản thuộc Cổng Nhân sự (STAFF) -> trả hướng dẫn chuyển cổng thay vì cấp phiên
   if (identity.accountType !== 'STUDENT') {
     return {
       kind: 'portal_redirect',
@@ -109,11 +181,13 @@ export async function loginStudentPortal(
     };
   }
 
+  // [ĐĂNG NHẬP - Bước 4.1] Sinh token ngẫu nhiên (gửi client) và bản băm SHA-256 (lưu DB) kèm thời hạn phiên
   const ttlMs = input.rememberMe ? REMEMBER_ME_TTL_MS : SHORT_SESSION_TTL_MS;
   const rawToken = generateOpaqueToken();
   const tokenHash = hashToken(rawToken);
   const expiresAt = new Date(Date.now() + ttlMs);
 
+  // [ĐĂNG NHẬP - Bước 4.2] Mở transaction: lưu phiên vào auth_sessions và cập nhật last_login_at
   const client = await pool.connect();
   let lastLoginAt: string;
   try {
@@ -137,6 +211,7 @@ export async function loginStudentPortal(
     client.release();
   }
 
+  // [ĐĂNG NHẬP - Bước 4.3] Đóng gói DTO phiên (ẩn passwordHash) trả lên controller gắn cookie
   const sessionDto = buildClientSessionDto({
     ...identity,
     lastLoginAt,
@@ -154,50 +229,10 @@ export async function loginStudentPortal(
   };
 }
 
-export async function registerStudentPortal(
-  input: RegisterStudentBody,
-): Promise<RegisteredStudentUserDto> {
-  const passwordHash = await hashPassword(input.password);
 
-  const client = await pool.connect();
-  let created: UserIdentityRecord;
-  try {
-    await client.query('BEGIN');
-    created = await userService.createStudentAccount(
-      {
-        fullName: input.fullName,
-        username: input.username,
-        email: input.email,
-        phone: input.phone,
-        passwordHash,
-      },
-      client,
-    );
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-
-  return {
-    id: created.id,
-    username: created.username,
-    fullName: created.displayName,
-    email: created.email,
-    phone: created.phone,
-    role: 'student',
-    accountType: 'STUDENT',
-    portal: 'CLIENT',
-    accountStatus: created.status,
-    defaultLandingRoute: DEFAULT_STUDENT_LANDING_ROUTE,
-    ...(created.avatarUrl ? { avatarUrl: created.avatarUrl } : {}),
-    createdAt: created.createdAt,
-  };
-}
 
 export async function verifyAccessToken(rawToken: string): Promise<AuthenticatedContext> {
+  // [ĐĂNG NHẬP - Bước 6.2] Băm token nhận được -> tra phiên còn hạn, chưa thu hồi trong auth_sessions -> kiểm tra user đang ACTIVE
   const tokenHash = hashToken(rawToken);
   const activeSession = await authRepository.findValidSessionByTokenHash(tokenHash);
   if (!activeSession) {

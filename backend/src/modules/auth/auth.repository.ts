@@ -18,6 +18,7 @@ export async function insertSession(
   params: InsertSessionParams,
   db: DbClient = pool,
 ): Promise<string> {
+  // [ĐĂNG NHẬP - Bước 4.2a] Ghi bản băm token phiên đăng nhập và thời điểm hết hạn vào auth_sessions
   const res = await db.query<{ id: string }>(
     `INSERT INTO auth_sessions (user_id, token_hash, token_type, ip_address, user_agent, expires_at)
      VALUES ($1, $2, 'SESSION', $3, $4, $5)
@@ -41,6 +42,7 @@ export async function findValidSessionByTokenHash(
   tokenHash: string,
   db: DbClient = pool,
 ): Promise<ActiveSessionRow | null> {
+  // [ĐĂNG NHẬP - Bước 6.2a] Tìm phiên SESSION chưa bị thu hồi (revoked_at IS NULL) và còn hạn sử dụng
   const res = await db.query<{ id: string; user_id: string; expires_at: Date }>(
     `SELECT id, user_id, expires_at
      FROM auth_sessions
