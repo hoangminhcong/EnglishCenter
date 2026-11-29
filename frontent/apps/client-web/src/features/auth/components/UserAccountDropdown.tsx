@@ -4,14 +4,13 @@ import { ChevronDown, GraduationCap, History, Lock, LogOut, User, UserPlus } fro
 import { TEST_HISTORY_PATH } from '@/config/center-info'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { USER_ROLE_LABELS } from '@/features/auth/types/auth.types'
-import LogoutConfirmModal from '@/features/auth/components/LogoutConfirmModal'
 
 export default function UserAccountDropdown() {
   const { user, isAuthenticated, isStudent, logout } = useAuth()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [logoutModalOpen, setLogoutModalOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
   const containerRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -32,12 +31,16 @@ export default function UserAccountDropdown() {
     }
   }, [menuOpen])
 
-  const handleConfirmLogout = async () => {
+  const handleLogout = async () => {
+    if (loggingOut) return
     setLoggingOut(true)
+    setLogoutError('')
     try {
       await logout()
-      setLogoutModalOpen(false)
-      navigate('/login')
+      setMenuOpen(false)
+      navigate('/login', { replace: true })
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : 'Đăng xuất chưa thành công. Vui lòng thử lại.')
     } finally {
       setLoggingOut(false)
     }
@@ -161,31 +164,24 @@ export default function UserAccountDropdown() {
 
                 <div className="my-1.5 h-px bg-[#DCEAF3]" />
 
-                {/* 4. Đăng xuất (Mở hộp thoại xác nhận, không dùng alert trình duyệt) */}
+                {/* Gửi yêu cầu đăng xuất kèm cookie. Chỉ chuyển trang khi server đã thu hồi phiên. */}
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    setLogoutModalOpen(true)
-                  }}
+                  onClick={handleLogout}
+                  disabled={loggingOut}
                   className="flex w-full items-center gap-2.5 rounded-[9px] px-3 py-2.5 text-left text-[14px] font-medium text-[#9B2C2C] transition hover:bg-[#FDF0F0]"
                 >
                   <LogOut className="h-[18px] w-[18px] text-[#9B2C2C]" />
-                  <span>Đăng xuất</span>
+                  <span>{loggingOut ? 'Đang đăng xuất...' : 'Đăng xuất'}</span>
                 </button>
+                {logoutError && <p role="alert" className="px-3 text-sm text-red-700">{logoutError}</p>}
               </>
             )}
           </div>
         )}
       </div>
 
-      <LogoutConfirmModal
-        open={logoutModalOpen}
-        loggingOut={loggingOut}
-        onCancel={() => setLogoutModalOpen(false)}
-        onConfirm={handleConfirmLogout}
-      />
     </>
   )
 }

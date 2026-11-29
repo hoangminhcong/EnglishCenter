@@ -40,6 +40,7 @@ export default function AuthFormField({
       <div className="relative">
         <input
           id={id}
+          name={id}
           type={effectiveType}
           value={value}
           placeholder={placeholder}

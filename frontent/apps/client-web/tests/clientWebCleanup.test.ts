@@ -2,15 +2,6 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
 import { mapTeacherToStudentAttendanceStatus } from '@english-center/contracts'
 import { branchApi } from '../src/features/about/api/branchApi.ts'
-import {
-  CLIENT_CLEANUP_MIGRATION_KEY,
-  CLIENT_SESSION_STORAGE_KEY,
-  authService,
-  authSessionStore,
-  configureMockAuthUsersForTest,
-  resetMockAuthForTest,
-  runClientStorageCleanupMigration,
-} from '../src/features/auth/services/authService.ts'
 import { courseApi } from '../src/features/courses/api/courseApi.ts'
 import { scheduleApi } from '../src/features/schedules/api/scheduleApi.ts'
 import {
@@ -56,7 +47,6 @@ import {
 beforeEach(() => {
   globalThis.localStorage.clear()
   globalThis.sessionStorage.clear()
-  resetMockAuthForTest()
   resetMockPortalForTest()
   resetStudyZoneMockAdapter()
   resetTestOnlineMockAdapter()
@@ -428,92 +418,5 @@ describe('5. Public APIs, Auth Portal Separation & Student Portal Synchronizatio
     assert.equal(weighted.finalPercent, null)
     assert.equal(weighted.weightedAveragePercent, 80)
     assert.equal(weighted.completionState, 'partial')
-  })
-
-  it('rejects .demo accounts, purges stale demo sessions, and enforces STUDENT vs STAFF portal boundary', async () => {
-    const demoLogin = await authService.login({
-      identifier: 'student.demo',
-      password: 'Student@Demo1!',
-    })
-    assert.equal(demoLogin.success, false)
-
-    // Verify storage migration purges legacy stu-001 / .demo session
-    globalThis.localStorage.removeItem(CLIENT_CLEANUP_MIGRATION_KEY)
-    globalThis.localStorage.setItem(
-      CLIENT_SESSION_STORAGE_KEY,
-      JSON.stringify({
-        id: 'stu-001',
-        username: 'student.demo',
-        fullName: 'Demo',
-        email: 'demo@example.com',
-        phone: '0987654321',
-        role: 'student',
-        accountType: 'STUDENT',
-        portal: 'CLIENT',
-        accountStatus: 'ACTIVE',
-        defaultLandingRoute: '/student/dashboard',
-        createdAt: '2026-01-01T00:00:00.000Z',
-      }),
-    )
-    runClientStorageCleanupMigration()
-    assert.equal(authSessionStore.getCurrentUser(), null)
-
-    // Inject test fixtures to verify STAFF portal redirect and LOCKED account block
-    configureMockAuthUsersForTest([
-      {
-        id: 'stf-test-01',
-        username: 'nv.tuvan',
-        email: 'tuvan@englishcenter.vn',
-        password: 'ValidStaffPassword1!',
-        accountType: 'STAFF',
-        portal: 'STAFF',
-        accountStatus: 'ACTIVE',
-      },
-      {
-        id: 'stu-locked-01',
-        username: 'hv.khoa',
-        email: 'khoa@englishcenter.vn',
-        password: 'ValidStudentPassword1!',
-        accountType: 'STUDENT',
-        portal: 'CLIENT',
-        accountStatus: 'LOCKED',
-      },
-      {
-        id: 'stu-active-01',
-        username: 'hv.hop.le',
-        email: 'hople@englishcenter.vn',
-        password: 'ValidStudentPassword1!',
-        fullName: 'Trần Minh Quân',
-        phone: '0912345678',
-        accountType: 'STUDENT',
-        portal: 'CLIENT',
-        accountStatus: 'ACTIVE',
-      },
-    ])
-
-    const staffAttempt = await authService.login({
-      identifier: 'nv.tuvan',
-      password: 'ValidStaffPassword1!',
-    })
-    assert.equal(staffAttempt.success, false)
-    assert.equal(staffAttempt.portalRedirect?.outcome, 'PORTAL_REDIRECT_REQUIRED')
-    assert.equal(staffAttempt.portalRedirect?.targetPortal, 'STAFF')
-    assert.equal(authSessionStore.getCurrentUser(), null)
-
-    const lockedAttempt = await authService.login({
-      identifier: 'hv.khoa',
-      password: 'ValidStudentPassword1!',
-    })
-    assert.equal(lockedAttempt.success, false)
-    assert.equal(authSessionStore.getCurrentUser(), null)
-
-    const validStudentAttempt = await authService.login({
-      identifier: 'hv.hop.le',
-      password: 'ValidStudentPassword1!',
-    })
-    assert.equal(validStudentAttempt.success, true)
-    assert.equal(validStudentAttempt.user?.accountType, 'STUDENT')
-    assert.equal(validStudentAttempt.user?.portal, 'CLIENT')
-    assert.equal(authSessionStore.getCurrentUser()?.id, 'stu-active-01')
   })
 })

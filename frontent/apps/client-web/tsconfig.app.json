@@ -9,7 +9,9 @@
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      // JustValidate 4.3 cung cấp kiểu dữ liệu nhưng thiếu mục types trong exports.
+      "just-validate": ["../../node_modules/just-validate/dist/main.d.ts"]
     }
   },
   "include": ["src"]

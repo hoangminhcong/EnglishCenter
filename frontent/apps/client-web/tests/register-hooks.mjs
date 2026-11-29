@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { registerHooks } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { transformSync } from 'rolldown/utils'
 
 function createMemoryStorage() {
   const store = new Map()
@@ -96,6 +97,15 @@ registerHooks({
     return nextResolve(specifier, context)
   },
   load(url, context, nextLoad) {
+    if (url.endsWith('.tsx')) {
+      return {
+        format: 'module',
+        shortCircuit: true,
+        source: transformSync(fileURLToPath(url), fs.readFileSync(fileURLToPath(url), 'utf8'), {
+          jsx: { runtime: 'automatic' },
+        }).code,
+      }
+    }
     const loaded = nextLoad(url, context)
     if ((url.endsWith('.ts') || url.endsWith('.tsx')) && loaded.source) {
       const text =

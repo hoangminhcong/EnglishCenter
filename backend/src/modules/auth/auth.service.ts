@@ -133,6 +133,7 @@ async function issueSession(identity: UserIdentityRecord, remember: boolean, met
 }
 
 export async function login(input: LoginBody, portal: 'CLIENT' | 'STAFF', meta: RequestMeta, db: DbClient = pool) {
+  // Hai cổng dùng cùng định danh. Chỉ cấp phiên khi loại tài khoản khớp cổng đăng nhập.
   const candidate = await userService.findByIdentifier(input.identifier, db);
   const invalidCredentials = () => AppError.unauthorized('Tên đăng nhập hoặc mật khẩu không chính xác.');
   if (!candidate || !await verifyPassword(input.password, candidate.passwordHash)) throw invalidCredentials();
@@ -186,6 +187,7 @@ export async function registerStudentPortal(
   input: RegisterStudentBody,
   db: DbClient = pool,
 ): Promise<RegisteredStudentUserDto> {
+  // Băm mật khẩu trước khi lấy khóa và mở giao dịch tạo hồ sơ học viên.
   const passwordHash = await hashPassword(input.password);
   const created = await userService.createStudentAccount({
     fullName: input.fullName, username: input.username, email: input.email, phone: input.phone, passwordHash,
@@ -208,6 +210,7 @@ export async function registerStudentPortal(
 }
 
 export async function verifyAccessToken(rawToken: string): Promise<AuthenticatedContext> {
+  // [ĐĂNG NHẬP - Bước 6.2] Băm token nhận được -> tra phiên còn hạn, chưa thu hồi trong auth_sessions -> kiểm tra user đang ACTIVE
   const tokenHash = hashToken(rawToken);
   const activeSession = await authRepository.findValidSessionByTokenHash(tokenHash);
   if (!activeSession) {

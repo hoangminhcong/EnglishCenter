@@ -16,14 +16,23 @@ export function registerClientUnauthorizedHandler(handler: UnauthorizedHandler):
   unauthorizedHandler = handler
 }
 
-export const httpClient = createApiClient({
-  baseUrl: API_BASE_URL,
-  configError: API_CONFIG_ERROR,
+const clientOptions = {
   timeoutMs: 15_000,
-  credentials: 'include',
+  credentials: 'include' as const,
   auth: {
-    onUnauthorized: (err) => {
+    onUnauthorized: (err: ApiClientError) => {
       unauthorizedHandler?.(err)
     },
   },
+}
+
+export const httpClient = createApiClient({
+  ...clientOptions, baseUrl: API_BASE_URL, configError: API_CONFIG_ERROR,
+})
+
+export const AUTH_API_BASE_URL = API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:3000/api/v1' : '/api/v1')
+
+export const authHttpClient = createApiClient({
+  ...clientOptions,
+  baseUrl: AUTH_API_BASE_URL,
 })

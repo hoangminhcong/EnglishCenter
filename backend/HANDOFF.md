@@ -2,11 +2,11 @@
 
 ## 1. Phiên vừa rồi
 
-- **Yêu cầu** — Dựng 17 thao tác của bước 07 trong `docs_api/07-sales.yaml`. Khi nộp hồ sơ, kiểm tra lại lớp, khóa, cơ sở, hạn, sĩ số và trùng lịch. Giáo vụ chuyển sang ghi danh chính thức ở bước 08.
-- **Công việc đã làm** — Hai module `src/modules/sales/` và `src/modules/sales-registrations/` xử lý form công khai, CRM, lịch hẹn, dashboard, hồ sơ và xét duyệt. Phiên Sales phạm vi OWN đọc được danh mục lớp dùng chung. Lịch lớp và hồ sơ dùng chung hàm đọc thứ học. Test mới ở `tests/modules/sales.test.ts`.
-- **Thay đổi DB** — Migration `009_sales_intake.sql` bổ sung `leads.intake_details`, chỉ mục tra trùng điện thoại/email, sequence cấp mã hồ sơ, hai view đọc CRM và hai hàm SQL. Schema đồng bộ đến 009, vẫn có 67 bảng nghiệp vụ.
-- **Kết quả kiểm chứng** — Typecheck và build backend thành công. Toàn bộ 50/50 test đạt trên PostgreSQL 18. Test bao phủ luồng website → tư vấn → nộp hồ sơ, xử lý hai yêu cầu đồng thời, đổi người phụ trách, xét duyệt và giữ nguyên học phí đã chốt.
-- **Việc cần người dùng làm** — Chạy `npm run db:migrate` trong `backend` trên DB triển khai và chốt cách phân công khách từ website.
+- **Yêu cầu** — Gỡ xung đột giữa commit `fc63d56` (backend đến bước 07) và `c916547` (đăng ký, đăng nhập học viên).
+- **Công việc đã làm** — Gộp controller và service xác thực, dùng một handler đăng nhập cho hai cổng. Khi tạo học viên, service khóa định danh và ghi tài khoản, hồ sơ, vai trò trong cùng giao dịch. Driver PostgreSQL được nạp từ `pg`. Client-web dùng form và luồng khôi phục phiên bằng cookie của nhánh vừa pull.
+- **Thay đổi DB** — Bản gộp dùng schema hiện tại đến migration `009_sales_intake.sql` với 67 bảng nghiệp vụ.
+- **Kết quả kiểm chứng** — Backend đạt 50/50 test trên PostgreSQL 18, client-web đạt 13/13, staff-web đạt 15/15. Typecheck cả ba thành công. Build backend và client-web thành công.
+- **Việc cần người dùng làm** — Khi triển khai bước 07, áp dụng các migration đến 009 và chốt quy tắc phân công khách từ website.
 
 ## 2. Các điểm đang mở
 

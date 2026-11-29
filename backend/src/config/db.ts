@@ -1,4 +1,5 @@
-import pg, { type Pool as PgPool, type PoolClient as PgPoolClient, type PoolConfig } from 'pg';
+import pg from 'pg';
+import type { Pool as PgPool, PoolClient as PgPoolClient, PoolConfig } from 'pg';
 import { databaseUrl } from './env.ts';
 
 export type DbPool = PgPool;
