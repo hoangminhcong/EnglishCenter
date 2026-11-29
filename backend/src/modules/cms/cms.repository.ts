@@ -92,7 +92,7 @@ export async function publicJobs(id?: string, db: DbClient = pool) {
     WHERE data->>'status' IN ('published','closed') AND ($1::text IS NULL OR id::text=$1) ORDER BY deadline DESC,id`, [id])).rows;
 }
 export async function articles(query: ArticleQuery, slug?: string, db: DbClient = pool) {
-  return (await db.query(`SELECT data FROM cms_public_articles WHERE ($1::text IS NULL OR data->>'category'=$1)
+  return (await db.query(`SELECT data FROM catalog_public_articles WHERE ($1::text IS NULL OR data->>'category'=$1)
     AND ($2::text[] IS NULL OR data->>'category'=ANY($2)) AND ($3::boolean IS NULL OR (data->>'featured')::boolean=$3)
     AND ($4::text IS NULL OR data->>'slug'=$4) ORDER BY data->>'publishedDate' DESC,data->>'id' LIMIT $5`,
     [query.category, query.categories, query.featured, slug, query.limit])).rows.map(r => r.data);

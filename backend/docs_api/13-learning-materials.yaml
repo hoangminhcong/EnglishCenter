@@ -23,6 +23,9 @@ x-implementation-phase:
     thành tích, tin bài và tài liệu thích hợp theo contract.
   - Bảo đảm tài liệu và media chỉ xuất bản khi URL đọc được bền vững; bỏ nội dung đã gỡ xuất bản và thành tích bị
     thu hồi khỏi danh sách và chi tiết.
+  - Chỉ chiếu học liệu có accessScope public_web, chuyên mục listening-reading hoặc exam-review và tệp ready
+    dùng URL HTTP(S) hoặc đường dẫn nội bộ. Ba phạm vi all_students, by_course và by_class chỉ lưu hành nội bộ.
+    Đường dẫn bài công khai phải duy nhất giữa các nguồn, kể cả tin đang hẹn đăng.
   - Hai GET articles đã có phía gọi theo x-frontend; giữ nguyên contract và xác minh tích hợp CMS trước nghiệm thu.
   - 'Nghiệm thu: đúng category, lọc published, thứ tự, scope tài liệu và thu hồi cache.'
   sourceOfTruth: openapi.yaml (v1.1.0). File này là bản trích xuất; giữ nguyên hợp đồng từng operation.
@@ -44,7 +47,7 @@ paths:
       description: categories là danh sách mã nối bằng dấu phẩy. Lọc status published, category/categories, featured
         rồi sắp publishedDate giảm trước khi áp dụng limit. Trang /hoc-vien dùng student. Hai trang tài liệu dùng
         listening-reading và exam-review.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/articles/api/articleApi.ts:39 (getPublicArticles)']
       security: []
       parameters:
@@ -97,7 +100,7 @@ paths:
       operationId: publicCatalogGetPublicArticleBySlug
       description: Kiểm tra published và category khi có. Gỡ cả trang chi tiết sau khi thu hồi đồng ý công khai
         một thành tích hoặc gỡ xuất bản tài liệu.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/articles/api/articleApi.ts:64 (getPublicArticleBySlug)']
       security: []
       parameters:
@@ -131,7 +134,7 @@ paths:
       tags: [StaffLearning]
       summary: Liệt kê tài liệu và phạm vi truy cập
       operationId: staffLearningListMaterials
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:508 (listMaterials)']
       security:
       - cookieAuth: []
@@ -159,7 +162,7 @@ paths:
       summary: Tạo tài liệu học tập
       operationId: staffLearningUpsertMaterialCreate
       description: Khi thay đổi trạng thái xuất bản, kiểm tra thêm quyền materials.publish.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:554 (upsertMaterial)']
       security:
       - cookieAuth: []
@@ -200,7 +203,7 @@ paths:
       summary: Cập nhật tài liệu học tập
       operationId: staffLearningUpsertMaterialUpdate
       description: Khi thay đổi trạng thái xuất bản, kiểm tra thêm quyền materials.publish.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:549 (upsertMaterial)']
       security:
       - cookieAuth: []

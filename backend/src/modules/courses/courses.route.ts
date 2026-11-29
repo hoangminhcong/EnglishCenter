@@ -13,7 +13,8 @@ const staff = Router();
 staff.use(requireAuth);
 staff.get('/', requireGlobalPermission('courses.view'), controller.listManaged);
 staff.get('/lookup', requireAnyPermission('courses.view', 'sales.courses.view', 'classes.view', 'students.view',
-  'class-placement.view', 'course-content.view', 'finance.receivables.view', 'finance.reports.view'), controller.listLookup);
+  'class-placement.view', 'course-content.view', 'finance.receivables.view', 'finance.reports.view',
+  'materials.create', 'materials.update'), controller.listLookup);
 staff.post('/', requireGlobalPermission('courses.create'), validateBody(courseBody), controller.save);
 staff.put('/:id', requireGlobalPermission('courses.update'), validateBody(courseBody), controller.save);
 staff.patch('/:id/status', requireGlobalPermission('courses.publish'), validateBody(courseStatusBody), controller.setStatus);

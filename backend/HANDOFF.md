@@ -2,16 +2,18 @@
 
 ## 1. Phiên vừa rồi
 
-- **Yêu cầu** — Hoàn thành CMS bước 12 cho thông tin trung tâm, tin tức, tuyển dụng và thành tích. Website dùng chung bốn loại việc với CMS theo lựa chọn của người dùng. Chỉ công khai thành tích đã được đồng ý và gỡ cả bài viết khi học viên thu hồi.
-- **Công việc đã làm** — Gắn 18 thao tác của `docs_api/12-cms.yaml` qua module `src/modules/cms` và hai API đọc bài viết cho màn hình học viên. Cổng nhân viên lưu ảnh CMS qua URL hoặc nhúng ảnh từ máy tối đa 700 KiB. Biểu mẫu thành tích gửi phiên bản đã đọc để phát hiện thay đổi trước khi lưu. Bổ sung kiểm thử HTTP trong `tests/modules/cms.test.ts`.
-- **Thay đổi DB** — Migration `014_cms.sql` bổ sung trường cho thông tin trung tâm, tin tuyển dụng và thành tích, bảng `achievement_consent_events` và các view cho CMS cùng API công khai. Schema có 69 bảng nghiệp vụ. Thành tích ẩn danh dùng đường dẫn theo ID và lược ảnh chứng chỉ trên website.
-- **Kết quả kiểm chứng** — Backend đạt 93/93 kiểm thử trên PostgreSQL 18, gồm 6 kiểm thử CMS. Client-web đạt 13/13 và staff-web đạt 15/15. Cả ba ứng dụng đều qua typecheck và build. Bộ test đã đối chiếu toàn bộ migration với `schema.sql`.
-- **Việc cần người dùng làm** — Khi triển khai, trỏ `DATABASE_URL` đến môi trường đích và chạy `npm run db:migrate` từ `backend` để áp dụng đến migration 014. Phiên này chỉ chạy migration trên PostgreSQL thử nghiệm.
+- **Yêu cầu** — Hoàn thành 5 thao tác bước 13. Nhân viên quản lý học liệu theo phạm vi website, toàn bộ học viên, khóa học hoặc lớp. Website đọc bài viết từ CMS và học liệu đã xuất bản theo chuyên mục.
+- **Công việc đã làm** — Thêm module `src/modules/learning-materials` và kiểm thử HTTP `tests/modules/learning-materials.test.ts`. Hai API articles dùng chung danh mục, thứ tự ngày đăng và điều kiện lọc. Cổng nhân viên dùng danh mục khóa/lớp theo quyền và gắn liên kết tệp khi dùng backend thật. Trang bài viết kiểm tra lại dữ liệu khi mở, gồm kiểm thử `articlesCache.test.mjs` cho bài đã gỡ.
+- **Thay đổi DB** — Migration `015_learning_materials.sql` mở rộng bảng học liệu để lưu trạng thái ẩn, chuyên mục, nhãn đối tượng, thông tin tệp và thời điểm xuất bản. View công khai ghép ba nguồn. PostgreSQL kiểm tra trùng đường dẫn khi hai nguồn cùng xuất bản. Schema vẫn có 69 bảng nghiệp vụ.
+- **Kết quả kiểm chứng** — Backend đạt 99/99 kiểm thử trên PostgreSQL 18, gồm 6 kiểm thử bước 13 và đối chiếu migration với schema. Client-web đạt 14/14, staff-web đạt 15/15. Cả ba ứng dụng qua typecheck và build.
+- **Việc cần người dùng làm** — Khi triển khai, cấu hình `DATABASE_URL` và chạy `npm run db:migrate` từ `backend` để áp dụng đến migration 015. Với học liệu cũ muốn đưa lên website, chọn chuyên mục công khai, kiểm tra liên kết tệp và xuất bản trong màn hình quản trị.
 
 ## 2. Các điểm đang mở
 
 - Bước 07 đã có API tiếp nhận khách web. Lead mới lưu được với `assigned_sale_id` trống và có thể được giao cho Sales bằng API cập nhật. Quy tắc tự động chia khách theo cơ sở hay phân công thủ công đang chờ người dùng chọn.
-- Phần kế tiếp là bước 13 theo `docs_api/13-learning-materials.yaml`. Mở rộng hai API `/public/articles` và `/public/articles/:slug` đang dùng cho thành tích và tin có chuyên mục phù hợp. Bổ sung nguồn tài liệu và phạm vi truy cập public/course/class. Thông tin liên hệ ở header/footer của client-web hiện vẫn dùng cấu hình tĩnh.
+- Bước tiếp theo là 14 theo `docs_api/14-study-zone.yaml`, gồm biên soạn, xuất bản và chấm bài tự luyện Study Zone.
+- Học liệu bước 13 chỉ hiện trên website khi thuộc phạm vi `public_web`, chuyên mục L&R hoặc review đề, trạng thái published và tệp ready. Quyền tải tệp bên ngoài hệ thống do nơi lưu trữ quản lý. Những giá trị cũ `ZIP`, `ARTICLE` và `BY_GROUP` được giữ trong cơ sở dữ liệu và nằm ngoài hợp đồng màn hình quản trị bước 13.
+- Thông tin liên hệ ở đầu và chân trang client-web vẫn dùng cấu hình tĩnh.
 - Bài còn mở nhận lượt nộp sau hạn với trạng thái `LateSubmitted`. Bước 17 có thể dùng `student_submission_results` theo ID hồ sơ học viên đã xác thực để dựng tổng quan cổng học viên. Điểm Demo tự báo có cờ xác nhận riêng. Bảng điểm giảng viên tính theo các đầu điểm đã có, với trọng số bài tập 15%, quiz và đánh giá thường xuyên 15%, giữa khóa 30%, cuối khóa 40%.
 - Đơn quay lại chưa chọn lớp đưa học viên vào hàng chờ và giữ ghi danh bảo lưu để nối học phí khi xếp lớp. Đơn học lại miễn học phí dùng khóa học đã hoàn tất. Thời hạn bảo lưu mặc định là 60 ngày kể từ ngày hiệu lực khi học viên để trống.
 - Kế toán dùng ghi danh gốc làm căn cứ thu và lớp hiện tại để quản lý công nợ. Chuyển khoản chờ đối soát giữ chỗ trong hạn mức thu. Hoàn phí hoàn tất làm giảm thực thu ròng, số còn nợ vẫn tính từ số phải thu trừ số đã xác nhận. Tích hợp gọi trực tiếp `POST /staff/accounting/payments` hoặc `/refunds` cần dùng lại cùng `Idempotency-Key` cho cùng lần nộp khi mất phản hồi.

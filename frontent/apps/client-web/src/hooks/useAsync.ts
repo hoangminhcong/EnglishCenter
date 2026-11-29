@@ -6,6 +6,7 @@ export interface UseQueryOptions {
   queryKey: string | readonly unknown[]
   enabled?: boolean
   staleTimeMs?: number
+  revalidateOnMount?: boolean
 }
 
 function getErrorMessage(err: unknown): string {
@@ -29,11 +30,13 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[], options: UseQ
     queryFn: fn,
     enabled: options.enabled ?? true,
     staleTime: options.staleTimeMs,
+    ...(options.revalidateOnMount && { refetchOnMount: 'always' as const, staleTime: 0, gcTime: 0 }),
   })
 
+  const awaitingFreshData = Boolean(options.revalidateOnMount && options.enabled !== false && !query.isFetchedAfterMount)
   return {
-    data: query.data ?? null,
-    loading: query.isLoading,
+    data: awaitingFreshData || (options.revalidateOnMount && query.isError) ? null : query.data ?? null,
+    loading: awaitingFreshData || query.isLoading,
     error: query.isError ? getErrorMessage(query.error) : null,
     retry: () => {
       void query.refetch()

@@ -18,7 +18,7 @@ export async function actual(req: Request, res: Response) {
   sendSuccess(res, await classes.actualClasses(access(req, 'training.view')));
 }
 export async function centerClasses(req: Request, res: Response) {
-  sendSuccess(res, await classes.offerings(access(req, 'training.view', 'sales.classes.view'), false));
+  sendSuccess(res, await classes.offerings(access(req, 'training.view', 'sales.classes.view', 'materials.create', 'materials.update'), false));
 }
 export async function academic(req: Request, res: Response) {
   sendSuccess(res, await classes.offerings(access(req, 'classes.view'), true));

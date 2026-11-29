@@ -96,7 +96,7 @@ paths:
       security:
       - cookieAuth: []
       - bearerAuth: []
-      x-permissions-any: [training.view, sales.classes.view]
+      x-permissions-any: [training.view, sales.classes.view, materials.create, materials.update]
       responses:
         '200':
           description: Thành công.

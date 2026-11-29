@@ -15,6 +15,7 @@ export interface MediaUploadBoxProps {
   onChange: (next: MediaRef | null) => void
   disabled?: boolean
   persistImage?: boolean
+  urlOnly?: boolean
 }
 
 const ACCEPT_MAP: Record<MediaKind, string> = {
@@ -30,6 +31,7 @@ export function MediaUploadBox({
   onChange,
   disabled = false,
   persistImage = false,
+  urlOnly = false,
 }: MediaUploadBoxProps) {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const seqRef = useRef(0)
@@ -114,7 +116,7 @@ export function MediaUploadBox({
       id: `media-url-${seqRef.current}`,
       kind,
       fileName,
-      mimeType: kind === 'image' ? 'image/jpeg' : kind === 'audio' ? 'audio/mpeg' : 'application/pdf',
+      mimeType: urlOnly ? 'application/octet-stream' : kind === 'image' ? 'image/jpeg' : kind === 'audio' ? 'audio/mpeg' : 'application/pdf',
       url: safe,
       status: 'ready',
     })
@@ -163,13 +165,13 @@ export function MediaUploadBox({
             </div>
             {!disabled && (
               <div className="flex items-center gap-1.5">
-                <Button
+                {!urlOnly && <Button
                   size="sm"
                   variant="secondary"
                   onClick={() => inputRef.current?.click()}
                 >
                   Thay tệp
-                </Button>
+                </Button>}
                 <Button
                   size="sm"
                   variant="danger"
@@ -202,7 +204,7 @@ export function MediaUploadBox({
         </div>
       ) : (
         <div className="mt-2.5 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
+          {!urlOnly && <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="secondary"
@@ -212,7 +214,7 @@ export function MediaUploadBox({
               <Upload className="h-3.5 w-3.5" />
               <span>Chọn tệp từ máy</span>
             </Button>
-          </div>
+          </div>}
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[200px] flex-1">
@@ -225,7 +227,7 @@ export function MediaUploadBox({
                   setExternalUrl(e.target.value)
                   setUrlError(null)
                 }}
-                placeholder="Hoặc dán URL https://..."
+                placeholder={urlOnly ? 'Dán liên kết tới tệp học liệu' : 'Hoặc dán URL https://...'}
                 className="w-full rounded-lg border border-[#DCEAF3] bg-white py-1.5 pr-3 pl-8 text-xs text-[#243B53] outline-none focus:border-[#75BDEB]"
               />
             </div>

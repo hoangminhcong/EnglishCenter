@@ -8,6 +8,7 @@ export function usePublicArticles(category: ArticleCategory) {
   const fetcher = useCallback(() => articleApi.getPublicArticles({ category }), [category])
   return useAsync(fetcher, [category], {
     queryKey: CLIENT_QUERY_KEYS.articles.byCategory(category),
+    revalidateOnMount: true,
   })
 }
 
@@ -27,6 +28,7 @@ export function useSidebarLearningMaterials(excludeSlug?: string) {
 
   return useAsync(fetcher, [excludeSlug], {
     queryKey: CLIENT_QUERY_KEYS.articles.sidebar(excludeSlug),
+    revalidateOnMount: true,
   })
 }
 
@@ -38,6 +40,7 @@ export function usePublicArticleDetail(slug: string, category: ArticleCategory) 
 
   return useAsync(fetcher, [slug, category], {
     queryKey: CLIENT_QUERY_KEYS.articles.detail(category, slug),
+    revalidateOnMount: true,
     enabled: Boolean(slug),
   })
 }
