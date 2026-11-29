@@ -89,6 +89,11 @@ export async function appendHistory(id: string, from: string | null, to: string,
   await db.query('INSERT INTO registration_status_history(registration_id,from_status,to_status,changed_by_user_id,note) VALUES($1,$2,$3,$4,$5)',
     [id, from, to, actor, note]);
 }
+export async function convert(id: string, student: string, classId: string, db: DbClient = pool) {
+  const result = await db.query(`UPDATE course_registrations SET student_id=$2,class_id=$3,status='CONVERTED'
+    WHERE id=$1 AND status='APPROVED' AND is_active AND deleted_at IS NULL`,[id,student,classId]);
+  return result.rowCount === 1;
+}
 export async function setStatus(id: string, status: string, reviewer: string | undefined, note: string | undefined, db: DbClient = pool) {
   await db.query(`UPDATE course_registrations SET status=$2,reviewer_user_id=coalesce($3,reviewer_user_id),
     reviewed_at=CASE WHEN $3::uuid IS NULL THEN reviewed_at ELSE now() END,

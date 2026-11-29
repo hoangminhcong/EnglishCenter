@@ -5,7 +5,7 @@ import { weekdays } from '../../shared/utils/weekdays.ts';
 import * as repo from './classes.repository.ts';
 
 export type { Access } from './classes.repository.ts';
-export const { publicSchedules, actualClasses, staffSchedules } = repo;
+export const { publicSchedules, actualClasses, staffSchedules, branchRef, courseRef } = repo;
 export function offerings(access: repo.Access, academic: boolean, db: DbClient = pool) {
   return repo.offerings(access, academic, undefined, db);
 }

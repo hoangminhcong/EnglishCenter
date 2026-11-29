@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import { pool, type DbClient } from '../../config/db.js';
 import type { AccountStatus, AccountType, RoleCode } from '../../shared/constants/roles.js';
 import type { CreateStudentInput, UserIdentityRecord } from './user.schema.js';
@@ -193,13 +192,6 @@ export async function ensureDefaultStudentPrerequisites(
   return { branchId, studentRoleId };
 }
 
-/** Sinh mã học viên ngẫu nhiên theo định dạng HV-<năm>-<6 chữ số>. */
-function generateStudentCode(): string {
-  const year = new Date().getUTCFullYear();
-  const suffix = String(randomInt(100000, 999999));
-  return `HV-${year}-${suffix}`;
-}
-
 /** Chèn đồng bộ 3 bảng (user_accounts, student_profiles, user_role_assignments) trong 1 transaction. */
 export async function insertStudentAccountBundle(
   input: CreateStudentInput,
@@ -228,19 +220,17 @@ export async function insertStudentAccountBundle(
   }
 
   // [ĐĂNG KÝ - Bước 5.2] Sinh mã HV-<năm>-<6 số> và tạo hồ sơ học viên trong student_profiles (WAITING_PLACEMENT)
-  const studentCode = generateStudentCode();
   await db.query(
     `INSERT INTO student_profiles (
        user_id,
-       student_code,
        full_name,
        phone,
        email,
        branch_id,
        status
      )
-     VALUES ($1, $2, $3, $4, $5, $6, 'WAITING_PLACEMENT')`,
-    [userId, studentCode, input.fullName, input.phone, input.email, prereqs.branchId],
+     VALUES ($1, $2, $3, $4, $5, 'WAITING_PLACEMENT')`,
+    [userId, input.fullName, input.phone, input.email, prereqs.branchId],
   );
 
   // [ĐĂNG KÝ - Bước 5.3] Gắn vai trò STUDENT với phạm vi OWN trong user_role_assignments

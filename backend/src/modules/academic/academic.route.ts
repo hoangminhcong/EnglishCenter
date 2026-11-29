@@ -1,0 +1,21 @@
+import { Router } from 'express';
+import { requireAuth } from '../../shared/middlewares/auth.middleware.ts';
+import { requirePermission } from '../../shared/middlewares/rbac.middleware.ts';
+import { validateBody, validateQuery } from '../../shared/middlewares/validate.middleware.ts';
+import { studentBody } from '../academic-students/academic-students.service.ts';
+import { enrollBody, transferBody } from '../enrollments/enrollments.service.ts';
+import { confirmBody, contactBody, queueQuery, reviewBody, statusBody } from './academic.schema.ts';
+import * as controller from './academic.controller.ts';
+
+export const academicRouter = Router();
+academicRouter.use(requireAuth);
+academicRouter.get('/students', requirePermission('students.view'), controller.list);
+academicRouter.post('/students', requirePermission('students.create'), validateBody(studentBody), controller.save);
+academicRouter.put('/students/:id', requirePermission('students.update'), validateBody(studentBody), controller.save);
+academicRouter.patch('/students/:id/status', requirePermission('students.update'), validateBody(statusBody), controller.finish);
+academicRouter.post('/classes/:id/enrollments', requirePermission('classes.assign_students'), validateBody(enrollBody), controller.enroll);
+academicRouter.post('/class-transfers', requirePermission('classes.transfer_students'), validateBody(transferBody), controller.transfer);
+academicRouter.post('/registrations/:id/review', requirePermission('sales.registrations.review'), validateBody(reviewBody), controller.review);
+academicRouter.get('/placement-queue', requirePermission('class-placement.view'), validateQuery(queueQuery), controller.queue);
+academicRouter.post('/placement-contact-logs', requirePermission('class-placement.assign'), validateBody(contactBody), controller.contact);
+academicRouter.post('/placement-confirm', requirePermission('class-placement.assign'), validateBody(confirmBody), controller.confirm);

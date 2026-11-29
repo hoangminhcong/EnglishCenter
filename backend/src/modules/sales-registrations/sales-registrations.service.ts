@@ -91,6 +91,12 @@ export async function save(id: string | undefined, input: Registration, access: 
 const salesMoves: Partial<Record<Transition['toStatus'], string[]>> = {
   Draft: ['Submitted', 'Cancelled'], Submitted: ['Cancelled'], NeedAdditionalInfo: ['Submitted', 'Cancelled']
 };
+export async function convertPlaced(id: string, student: string, classId: string, actor: string, note: string | undefined, db: DbClient = pool) {
+  return inTransaction(async tx => {
+    if (!await repo.convert(id,student,classId,tx)) throw AppError.conflict('Hồ sơ không còn chờ xếp lớp.');
+    await repo.appendHistory(id,'APPROVED','CONVERTED',actor,note,tx);
+  },db);
+}
 const reviewMoves: Partial<Record<Transition['toStatus'], string[]>> = {
   Submitted: ['Reviewing', 'Cancelled'], Reviewing: ['NeedAdditionalInfo', 'Approved', 'Rejected'], NeedAdditionalInfo: ['Cancelled'], Approved: ['Cancelled']
 };
