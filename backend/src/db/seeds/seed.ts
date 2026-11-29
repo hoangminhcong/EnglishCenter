@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { pool, requireDatabaseUrl } from '../../config/db.js';
 import { hashPassword } from '../../shared/utils/crypto.js';
+import { seedRolePermissions } from './role-permissions.ts';
 
 export async function runSeed(): Promise<void> {
   requireDatabaseUrl();
@@ -34,6 +35,8 @@ export async function runSeed(): Promise<void> {
     }
 
     // 2. Seed core branches & department
+    await seedRolePermissions(client);
+
     const onlineBranchRes = await client.query<{ id: string }>(
       `INSERT INTO branches (code, name, short_label, address, district, city, phone, study_mode, display_order)
        VALUES ('toeic-online', 'Cơ sở Trực tuyến (TOEIC Online)', 'TOEIC Online', 'Học trực tuyến qua nền tảng số', 'Trực tuyến', 'Toàn quốc', '0981234567', 'ONLINE', 0)

@@ -8,24 +8,25 @@ const MIGRATIONS_DIR = path.join(DB_DIR, 'migrations');
 const SCHEMA_PATH = path.join(DB_DIR, 'schema.sql');
 
 test('schema.sql stays synchronized with all numbered SQL migrations and obeys DB rules', async () => {
-  const schemaSql = await readFile(SCHEMA_PATH, 'utf8');
+  const schemaSql = (await readFile(SCHEMA_PATH, 'utf8')).replace(/\r\n/g, '\n');
   const migrationFiles = (await readdir(MIGRATIONS_DIR))
     .filter((file) => file.endsWith('.sql'))
     .sort();
 
-  assert.equal(migrationFiles.length, 5, 'Expected 5 migration files (001..005)');
+  assert.deepEqual(migrationFiles.map(file => file.slice(0, 3)),
+    migrationFiles.map((_, index) => String(index + 1).padStart(3, '0')));
 
-  for (const file of migrationFiles) {
-    const content = (await readFile(path.join(MIGRATIONS_DIR, file), 'utf8')).trim();
-    assert.ok(
-      schemaSql.includes(content),
-      `schema.sql is out of sync with migration ${file}`,
-    );
-  }
+  const migrations = await Promise.all(migrationFiles.map(file => readFile(path.join(MIGRATIONS_DIR, file), 'utf8')));
+  const statements = (sql: string) => sql.split(/\r?\n/)
+    .map(line => line.trimEnd())
+    .filter(line => line.trim() && !line.trimStart().startsWith('--'))
+    .join('\n');
+  assert.ok(statements(schemaSql) === statements(migrations.join('\n')),
+    'schema.sql must contain exactly the statements from all numbered migrations, in order');
 
   const tableMatches = [...schemaSql.matchAll(/^CREATE TABLE\s+([a-z0-9_]+)\s*\(/gm)];
   const tableNames = tableMatches.map((m) => m[1]);
-  assert.equal(tableNames.length, 64, `Expected 64 domain tables, found ${tableNames.length}`);
+  assert.equal(tableNames.length, 67, `Expected 67 domain tables, found ${tableNames.length}`);
 
   assert.equal(
     /\b(FLOAT|DOUBLE\s+PRECISION|REAL)\b/i.test(schemaSql),

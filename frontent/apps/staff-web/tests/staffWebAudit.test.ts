@@ -571,7 +571,7 @@ describe('End-to-End Business Workflows & Data Integrity', () => {
       branchId: 'cs-ha-dong',
       studyMode: 'Offline',
       startDate: '2027-03-01',
-      endDate: '2027-05-30',
+      endDate: '2027-03-05',
       studyDays: 'Thứ 2 - Thứ 4 - Thứ 6',
       startTime: '18:00',
       endTime: '20:00',
@@ -584,9 +584,6 @@ describe('End-to-End Business Workflows & Data Integrity', () => {
     const generatedSessions = readTeacherOpsStore().sessions.filter(
       (s) => s.classId === createdClass.id,
     )
-    assert.ok(
-      generatedSessions.length >= 12,
-      `Expected auto-generated sessions for new class, got ${generatedSessions.length}`,
-    )
+    assert.deepEqual(generatedSessions.map((s) => s.sessionDate), ['2027-03-01', '2027-03-03', '2027-03-05'])
   })
 })

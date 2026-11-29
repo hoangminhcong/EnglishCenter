@@ -1,0 +1,22 @@
+import { Router } from 'express';
+import { requireAuth } from '../../shared/middlewares/auth.middleware.ts';
+import { requirePermission } from '../../shared/middlewares/rbac.middleware.ts';
+import { validateBody } from '../../shared/middlewares/validate.middleware.ts';
+import * as controller from './staff-accounts.controller.ts';
+import { createBody, updateBody, resetBody, lockBody, unlockBody } from './staff-accounts.schema.ts';
+
+export const staffAccountsRouter = Router();
+staffAccountsRouter.get('/roles', requireAuth, requirePermission('roles.view'), controller.roles);
+const users = Router();
+users.use(requireAuth);
+users.get('/', requirePermission('accounts.view'), controller.list);
+users.get('/audit-logs', requirePermission('accounts.view'), controller.audit);
+users.get('/lookup/sales', requirePermission('sales.leads.view'), controller.lookup('SALES'));
+users.get('/lookup/teachers', requirePermission('classes.view'), controller.lookup('TEACHER'));
+users.post('/', requirePermission('accounts.create'), validateBody(createBody), controller.create);
+users.patch('/:id', requirePermission('accounts.update'), validateBody(updateBody), controller.update);
+users.post('/:id/lock', requirePermission('accounts.lock'), validateBody(lockBody), controller.status);
+users.post('/:id/unlock', requirePermission('accounts.lock'), validateBody(unlockBody), controller.status);
+users.post('/:id/password-reset', requirePermission('accounts.reset_password'), validateBody(resetBody), controller.reset);
+users.post('/:id/activate', requirePermission('accounts.update'), controller.activate);
+staffAccountsRouter.use('/users', users);

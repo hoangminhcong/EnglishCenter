@@ -1,0 +1,650 @@
+openapi: 3.1.0
+info:
+  title: English Center — 15. Kho đề TOEIC và phiên bản xuất bản
+  version: 1.1.0
+  description: |-
+    Hợp đồng triển khai rút từ nhánh HTTP của hai ứng dụng trong frontent/apps, kiểu TypeScript mà từng adapter đọc, và router Express trong backend/src. Tra theo tag, sau đó xem parameters, requestBody và responses của từng thao tác.
+
+    Base path /api/v1. Dữ liệu JSON dạng camelCase. Mã trạng thái nghiệp vụ phân biệt hoa thường theo từng schema. ID là chuỗi opaque trên HTTP. Trả tiền VND bằng số nguyên JSON, ngày nghiệp vụ YYYY-MM-DD theo Asia/Ho_Chi_Minh và thời điểm bằng ISO 8601 có múi giờ.
+
+    Phản hồi thành công có {success:true,data,message?}. Client bóc data đúng một lần. Danh sách khai báo array cần trả data là mảng, kể cả khi rỗng. Nhiều bảng lọc và phân trang trong trình duyệt. Endpoint trả bundle phải giữ nguyên các trường tổng hợp. Lệnh 204 có body rỗng.
+
+    x-backend-status phân biệt implemented (đã gắn router), partial (mới hỗ trợ học viên) và planned (cần xây). x-frontend trỏ tới nơi gọi trong repo. Hai GET ghi contract-only được giữ từ đặc tả cũ cho đồng bộ CMS. Mã HTTP và RBAC cho phần planned là hợp đồng đề xuất để triển khai.
+
+    Với nhân sự, áp dụng permission và scope theo phiên, gồm OWN, TEAM, BRANCH hoặc ALL. x-permissions-any liệt kê các quyền có thể mở thao tác. Các điều kiện theo trạng thái được ghi tại description. Xác thực lại dữ liệu tham chiếu, chủ sở hữu, danh tính người thao tác và giờ hệ thống tại server. Khi ID cùng xuất hiện ở URL và body, yêu cầu chúng khớp.
+servers:
+- {url: /api/v1, description: Cùng origin hoặc qua reverse proxy}
+- {url: 'http://127.0.0.1:3000/api/v1', description: Express local theo cấu hình mặc định}
+x-implementation-phase:
+  number: 15
+  dependsOn: [01-auth.yaml, 05-toeic-config.yaml, 12-cms.yaml]
+  notes:
+  - Đề nháp, chỉnh sửa, working draft, clone, kiểm định, publish và trạng thái hiển thị.
+  - Dùng version thang điểm/đáp án bất biến, kiểm tra Part/nhóm/câu, media, phương án và điểm. Chốt định danh phiên
+    bản để TestOnline dùng ở 16.
+  - 'Nghiệm thu: xuất bản A → chỉnh sửa/tạo B không sửa payload/đáp án A; draft và key chỉ dành cho nhân sự đủ quyền.'
+  sourceOfTruth: openapi.yaml (v1.1.0). File này là bản trích xuất; giữ nguyên hợp đồng từng operation.
+  commonRules: Đọc 00-IMPLEMENTATION-ORDER.md, AGENTS.md, tiến độ và code/schema/migration có liên quan. Không tái
+    tạo shared code; test theo contract/RBAC/scope.
+tags:
+- name: StaffLearning
+  description: Biên tập tài liệu, Study Zone và đề TOEIC. Các bản biên tập có đáp án chỉ dành cho nhân sự đủ quyền.
+    Các URL media xuất bản phải đọc được ngoài trình duyệt của người soạn.
+paths:
+  /staff/learning/tests:
+    get:
+      tags: [StaffLearning]
+      summary: Liệt kê đề và phiên bản trong kho nội bộ
+      operationId: staffLearningListTests
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1135 (listTests)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tests.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/ManagedToeicTestRecord'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    post:
+      tags: [StaffLearning]
+      summary: Khởi tạo đề nháp
+      operationId: staffLearningCreateDraftTest
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1178 (createDraftTest)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tests.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffLearningCreateDraftTestBody'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedToeicTestRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/learning/tests/{id}:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    get:
+      tags: [StaffLearning]
+      summary: Mở đề trong trình biên soạn
+      operationId: staffLearningStaffTestById
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1143 (getTestById)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tests.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedToeicTestRecord'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    put:
+      tags: [StaffLearning]
+      summary: Lưu nội dung đề và thông tin tách phiên bản
+      operationId: staffLearningSaveTestAuthoring
+      description: Adapter gửi toàn bộ bản ghi biên tập. Server tự quản lý lịch sử, người sửa, số lượt và phiên
+        bản đang công khai. Khi cần tách bản sửa, trả saved và forkedNewVersion để UI cập nhật. Phân biệt lưu bản
+        nháp với xuất bản. Quyền tests.publish kiểm soát thay đổi bản đang phục vụ thí sinh.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1315 (saveTestAuthoring)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tests.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ManagedToeicTestRecord'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: object
+                    required: [saved, forkedNewVersion]
+                    properties:
+                      saved: {$ref: '#/components/schemas/ManagedToeicTestRecord'}
+                      forkedNewVersion: {type: boolean}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/learning/tests/{id}/clone:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [StaffLearning]
+      summary: Nhân bản đề thành bản nháp mới
+      operationId: staffLearningCloneTest
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1529 (cloneTest)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tests.create]
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedToeicTestRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/learning/tests/{id}/publish:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [StaffLearning]
+      summary: Kiểm định và xuất bản phiên bản đề
+      operationId: staffLearningPublishTestVersion
+      description: Kiểm tra cấu trúc Part/nhóm/câu, media, phương án, đáp án và thang điểm. Chốt ảnh chụp phiên
+        bản cùng bộ đáp án. Bảo toàn phiên bản đã dùng trong lượt thi. Lấy người xuất bản từ phiên.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1419 (publishTestVersion)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tests.publish]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffLearningPublishTestVersionBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedToeicTestRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/learning/tests/{id}/status:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    patch:
+      tags: [StaffLearning]
+      summary: Đổi trạng thái hiển thị đề
+      operationId: staffLearningSetTestStatus
+      description: Thay đổi khả năng hiển thị của đề. Khi chuyển sang published phải áp dụng cùng điều kiện kiểm
+        định như lệnh publish.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1494 (setTestStatus)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tests.publish]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffLearningSetTestStatusBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedToeicTestRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/learning/tests/{id}/working-draft:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [StaffLearning]
+      summary: Tạo bản nháp làm việc từ đề hiện có
+      operationId: staffLearningForkWorkingDraftVersion
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1228 (forkWorkingDraftVersion)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tests.update]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedToeicTestRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    delete:
+      tags: [StaffLearning]
+      summary: Bỏ bản nháp làm việc
+      operationId: staffLearningDiscardWorkingDraft
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1269 (discardWorkingDraft)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tests.update]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedToeicTestRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ec_session_token
+      description: Tên cookie mặc định của Express, tùy chỉnh qua SESSION_COOKIE_NAME.
+    bearerAuth: {type: http, scheme: bearer, description: Token phiên do máy chủ cấp. Backend hiện dùng token ngẫu
+        nhiên dạng opaque.}
+    guestSession:
+      type: apiKey
+      in: cookie
+      name: ec_guest_session
+      description: Đề xuất cho luồng TOEIC ẩn danh. Cookie HttpOnly riêng từng trình duyệt, gắn với các lượt thuộc
+        khách đó.
+  responses:
+    BadRequestError:
+      description: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: BAD_REQUEST, message: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.}
+    UnauthorizedError:
+      description: Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: UNAUTHORIZED, message: 'Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.'}
+    ForbiddenError:
+      description: Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: FORBIDDEN, message: 'Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.'}
+    NotFoundError:
+      description: Không tìm thấy tài nguyên trong phạm vi được xem.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: NOT_FOUND, message: Không tìm thấy tài nguyên trong phạm vi được xem.}
+    ConflictError:
+      description: Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: CONFLICT, message: 'Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.'}
+    ValidationError:
+      description: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+              details:
+              - {field: email, message: Email chưa đúng định dạng.}
+    InternalServerError:
+      description: Máy chủ không hoàn thành được yêu cầu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: INTERNAL_SERVER_ERROR, message: Máy chủ không hoàn thành được yêu cầu.}
+  schemas:
+    ApiErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success: {type: boolean, const: false}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+              - BAD_REQUEST
+              - UNAUTHORIZED
+              - FORBIDDEN
+              - NOT_FOUND
+              - CONFLICT
+              - VALIDATION_ERROR
+              - TOO_MANY_REQUESTS
+              - INTERNAL_SERVER_ERROR
+            message: {type: string}
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: {type: string}
+                  message: {type: string}
+    AuthoringAnswerKey:
+      type: object
+      required: [questionId, correctOptionId, explanation]
+      properties:
+        questionId: {type: string}
+        correctOptionId: {type: string}
+        explanation: {type: string}
+        transcript: {type: string}
+        translation: {type: string}
+    AuthoringOption:
+      type: object
+      required: [id, label, text]
+      properties:
+        id: {type: string}
+        label:
+          type: string
+          enum: [A, B, C, D]
+        text: {type: string}
+    AuthoringQuestion:
+      type: object
+      required: [id, questionNumber, partNumber, groupId, questionText, audioUrl, imageUrl, options, displayOrder]
+      properties:
+        id: {type: string}
+        questionNumber: {type: number}
+        partNumber: {$ref: '#/components/schemas/StaffToeicPartNumber'}
+        groupId: {type: string}
+        questionText: {type: string}
+        audioUrl: {type: string}
+        audioDurationSeconds: {type: number}
+        imageUrl: {type: string}
+        options:
+          type: array
+          items: {$ref: '#/components/schemas/AuthoringOption'}
+        displayOrder: {type: number}
+    AuthoringQuestionGroup:
+      type: object
+      required: [id, partNumber, groupTitle, passageText, audioUrl, imageUrl, displayOrder, questions]
+      properties:
+        id: {type: string}
+        partNumber: {$ref: '#/components/schemas/StaffToeicPartNumber'}
+        groupTitle: {type: string}
+        passageText: {type: string}
+        passages:
+          type: array
+          items: {type: string}
+        audioUrl: {type: string}
+        audioDurationSeconds: {type: number}
+        imageUrl: {type: string}
+        displayOrder: {type: number}
+        questions:
+          type: array
+          items: {$ref: '#/components/schemas/AuthoringQuestion'}
+    AuthoringTestPart:
+      type: object
+      required: [partNumber, partName, section, groupedMode, allowStandaloneSelection, instructions, groups]
+      properties:
+        partNumber: {$ref: '#/components/schemas/StaffToeicPartNumber'}
+        partName: {type: string}
+        section: {$ref: '#/components/schemas/StaffToeicSectionType'}
+        groupedMode: {type: boolean}
+        allowStandaloneSelection: {type: boolean}
+        instructions: {type: string}
+        groups:
+          type: array
+          items: {$ref: '#/components/schemas/AuthoringQuestionGroup'}
+    AuthoringTestStatus:
+      type: string
+      enum: [draft, published, hidden, archived]
+    AuthoringTestType:
+      type: string
+      enum: [Full Test 7 Parts, Mini Test, Luyện chuyên sâu]
+    ManagedToeicTestRecord:
+      type: object
+      required:
+      - id
+      - code
+      - slug
+      - title
+      - collectionGroup
+      - skillCategory
+      - difficulty
+      - testType
+      - durationMinutes
+      - standardTotalQuestions
+      - allowPartSelection
+      - availableDurationOptions
+      - thumbnail
+      - description
+      - generalInstructions
+      - status
+      - attemptsCount
+      - activeVersionNumber
+      - scoreScaleVersionCode
+      - versionHistory
+      - parts
+      - answerKeys
+      - updatedAt
+      properties:
+        id: {type: string}
+        code: {type: string}
+        slug: {type: string}
+        title: {type: string}
+        collectionGroup: {type: string}
+        skillCategory:
+          type: string
+          enum: [listening_reading, speaking_writing]
+        difficulty:
+          type: string
+          enum: [Cơ bản (350+), Trung cấp (550+), Khá (650+), Nâng cao (750+), Nâng cao (850+), Chuyên sâu (850+)]
+        testType: {$ref: '#/components/schemas/AuthoringTestType'}
+        durationMinutes: {type: number}
+        standardTotalQuestions: {type: number}
+        allowPartSelection: {type: boolean}
+        availableDurationOptions:
+          type: array
+          items: {type: number}
+        thumbnail: {type: string}
+        description: {type: string}
+        generalInstructions:
+          type: array
+          items: {type: string}
+        status: {$ref: '#/components/schemas/AuthoringTestStatus'}
+        attemptsCount: {type: number}
+        activeVersionNumber: {type: number}
+        scoreScaleVersionCode: {type: string}
+        versionHistory:
+          type: array
+          items: {$ref: '#/components/schemas/TestVersionSnapshot'}
+        parts:
+          type: array
+          items: {$ref: '#/components/schemas/AuthoringTestPart'}
+        answerKeys:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/AuthoringAnswerKey'}
+        workingDraft: {$ref: '#/components/schemas/TestWorkingDraft'}
+        updatedAt: {type: string}
+    StaffLearningCreateDraftTestBody:
+      type: object
+      required: [code, slug, title, testType, durationMinutes, collectionGroup, difficulty]
+      properties:
+        code: {type: string}
+        slug: {type: string}
+        title: {type: string}
+        testType: {$ref: '#/components/schemas/AuthoringTestType'}
+        durationMinutes: {type: number}
+        collectionGroup: {type: string}
+        difficulty:
+          type: string
+          enum: [Cơ bản (350+), Trung cấp (550+), Khá (650+), Nâng cao (750+), Nâng cao (850+), Chuyên sâu (850+)]
+    StaffLearningPublishTestVersionBody:
+      type: object
+      required: [actorLabel, changeNote]
+      properties:
+        actorLabel: {type: string}
+        changeNote: {type: string}
+    StaffLearningSetTestStatusBody:
+      type: object
+      required: [status]
+      properties:
+        status: {$ref: '#/components/schemas/AuthoringTestStatus'}
+    StaffToeicPartNumber:
+      type: integer
+      enum: [2, 3, 5, 4, 6, 1, 7]
+    StaffToeicSectionType:
+      type: string
+      enum: [listening, reading]
+    TestVersionSnapshot:
+      type: object
+      required: [versionNumber, versionCode, publishedAt, publishedBy, totalQuestions, scoreScaleVersionCode, changeNote]
+      properties:
+        versionNumber: {type: number}
+        versionCode: {type: string}
+        publishedAt: {type: string}
+        publishedBy: {type: string}
+        totalQuestions: {type: number}
+        scoreScaleVersionCode: {type: string}
+        changeNote: {type: string}
+        partsSnapshot:
+          type: array
+          items: {$ref: '#/components/schemas/AuthoringTestPart'}
+        answerKeysSnapshot:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/AuthoringAnswerKey'}
+    TestWorkingDraft:
+      type: object
+      required: [versionNumber, parts, answerKeys, updatedAt]
+      properties:
+        versionNumber: {type: number}
+        parts:
+          type: array
+          items: {$ref: '#/components/schemas/AuthoringTestPart'}
+        answerKeys:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/AuthoringAnswerKey'}
+        updatedAt: {type: string}

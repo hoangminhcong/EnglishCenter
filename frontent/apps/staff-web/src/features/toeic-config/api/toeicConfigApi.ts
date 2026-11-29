@@ -127,6 +127,17 @@ export function getActiveConversionTableSync(): ScoreConversionTableVersion | nu
 }
 
 export const toeicConfigApi = {
+  async lookup(): Promise<{
+    scales: Pick<ToeicScoreScaleVersion, 'id' | 'versionCode' | 'name' | 'totalMin' | 'totalMax' | 'status'>[]
+    milestones: Pick<ToeicMilestoneRecord, 'id' | 'code' | 'label' | 'minScore' | 'maxScore'>[]
+  }> {
+    if (!USE_STAFF_MOCK_API) return staffHttpClient.get(STAFF_API_ENDPOINTS.toeicConfig.lookup)
+    return {
+      scales: readMockCollection(TOEIC_SCALES_MOCK_KEY, buildSeedScales).filter((s) => s.status === 'active'),
+      milestones: readMockCollection(TOEIC_MILESTONES_MOCK_KEY, buildSeedMilestones).filter((m) => m.isActive),
+    }
+  },
+
   async listScales(): Promise<ToeicScoreScaleVersion[]> {
     if (!USE_STAFF_MOCK_API) {
       return staffHttpClient.get<ToeicScoreScaleVersion[]>(STAFF_API_ENDPOINTS.toeicConfig.scales)

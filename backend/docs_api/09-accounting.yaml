@@ -1,0 +1,1382 @@
+openapi: 3.1.0
+info:
+  title: English Center — 09. Kế toán, công nợ, thanh toán và phiếu thu
+  version: 1.1.0
+  description: |-
+    Hợp đồng triển khai rút từ nhánh HTTP của hai ứng dụng trong frontent/apps, kiểu TypeScript mà từng adapter đọc, và router Express trong backend/src. Tra theo tag, sau đó xem parameters, requestBody và responses của từng thao tác.
+
+    Base path /api/v1. Dữ liệu JSON dạng camelCase. Mã trạng thái nghiệp vụ phân biệt hoa thường theo từng schema. ID là chuỗi opaque trên HTTP. Trả tiền VND bằng số nguyên JSON, ngày nghiệp vụ YYYY-MM-DD theo Asia/Ho_Chi_Minh và thời điểm bằng ISO 8601 có múi giờ.
+
+    Phản hồi thành công có {success:true,data,message?}. Client bóc data đúng một lần. Danh sách khai báo array cần trả data là mảng, kể cả khi rỗng. Nhiều bảng lọc và phân trang trong trình duyệt. Endpoint trả bundle phải giữ nguyên các trường tổng hợp. Lệnh 204 có body rỗng.
+
+    x-backend-status phân biệt implemented (đã gắn router), partial (mới hỗ trợ học viên) và planned (cần xây). x-frontend trỏ tới nơi gọi trong repo. Hai GET ghi contract-only được giữ từ đặc tả cũ cho đồng bộ CMS. Mã HTTP và RBAC cho phần planned là hợp đồng đề xuất để triển khai.
+
+    Với nhân sự, áp dụng permission và scope theo phiên, gồm OWN, TEAM, BRANCH hoặc ALL. x-permissions-any liệt kê các quyền có thể mở thao tác. Các điều kiện theo trạng thái được ghi tại description. Xác thực lại dữ liệu tham chiếu, chủ sở hữu, danh tính người thao tác và giờ hệ thống tại server. Khi ID cùng xuất hiện ở URL và body, yêu cầu chúng khớp.
+servers:
+- {url: /api/v1, description: Cùng origin hoặc qua reverse proxy}
+- {url: 'http://127.0.0.1:3000/api/v1', description: Express local theo cấu hình mặc định}
+x-implementation-phase:
+  number: 9
+  dependsOn: [01-auth.yaml, 02-branches.yaml, 04-courses-tuition.yaml, 08-academic-enrollment.yaml]
+  notes:
+  - Lập khoản phải thu từ ghi danh, thu tiền, xác nhận chuyển khoản, phiếu thu, hoàn tiền, sổ giao dịch, báo cáo
+    kế toán và tổng quan học phí học viên.
+  - Đọc snapshot chính sách/ghi danh, không tính lại theo giá mới; giao dịch tài chính phải atomic, an toàn khi
+    đồng thời và gửi lặp.
+  - 'Nghiệm thu: ghi danh → phải thu → chuyển khoản chờ → xác nhận → phiếu thu → học viên thấy số dư; chặn thu vượt,
+    hoàn vượt và truy cập trái scope.'
+  sourceOfTruth: openapi.yaml (v1.1.0). File này là bản trích xuất; giữ nguyên hợp đồng từng operation.
+  commonRules: Đọc 00-IMPLEMENTATION-ORDER.md, AGENTS.md, tiến độ và code/schema/migration có liên quan. Không tái
+    tạo shared code; test theo contract/RBAC/scope.
+tags:
+- name: StudentPortal
+  description: Các màn /student/* dùng hai tổng quan của chính học viên và hai lệnh ghi. Backend ghép dữ liệu theo
+    ghi danh và lớp, kể cả khi chưa xếp lớp.
+- name: Accounting
+  description: Khoản phải thu, thanh toán, phiếu thu, hoàn tiền, sổ giao dịch và báo cáo. Các nghiệp vụ thay đổi
+    số dư phải nhất quán khi người dùng bấm lại hoặc nhiều kế toán cùng thao tác.
+paths:
+  /students/me/tuition-overview:
+    get:
+      tags: [StudentPortal]
+      summary: Xem công nợ, khoản đã thu và phiếu thu của tôi
+      operationId: studentPortalGetTuitionOverview
+      description: Tổng hợp khoản phải thu và phiếu thu của học viên theo ghi danh. Đồng bộ kết quả thu/hủy/hoàn
+        tiền từ sổ kế toán. Học viên chưa phát sinh công nợ vẫn nhận đối tượng tổng quan.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/student-portal/repositories/studentPortal.repository.ts:230
+          (getTuitionOverview)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-portal: CLIENT
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/StudentTuitionOverviewDto'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/dashboard:
+    get:
+      tags: [Accounting]
+      summary: Xem tổng quan thu học phí và công nợ
+      operationId: accountingAccountingDashboard
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:122 (getDashboardData)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.dashboard.view]
+      parameters:
+      - in: query
+        name: today
+        required: false
+        schema: {type: string, format: date}
+      - in: query
+        name: period
+        required: false
+        schema: {$ref: '#/components/schemas/AccountingDashboardPeriod'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/AccountingDashboardData'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/payments:
+    post:
+      tags: [Accounting]
+      summary: Ghi nhận khoản thanh toán và tùy chọn phát hành phiếu thu
+      operationId: accountingRecordPayment
+      description: Khóa khoản phải thu khi ghi. amountVnd dương, tối đa bằng số phải thu trừ Confirmed và PendingVerification.
+        Mã tham chiếu chuyển khoản chưa Voided phải duy nhất. Tiền mặt hoặc chuyển khoản được xác nhận hợp lệ có
+        trạng thái Confirmed. Còn lại PendingVerification. Nếu cấp phiếu ngay, ghi giao dịch, phiếu và audit cùng
+        transaction. Chuyển khoản cần bankName và referenceCode. Khi issueReceiptImmediately=true, kiểm tra thêm
+        finance.receipts.create.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:573 (recordPayment)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.payments.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RecordPaymentInput'}
+            example:
+              receivableId: pt-01
+              amountVnd: 1500000
+              paymentMethod: bank_transfer
+              payerName: Nguyễn An
+              markAsConfirmed: false
+              issueReceiptImmediately: false
+              referenceCode: CK-0001
+              bankName: Ngân hàng mẫu
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: object
+                    required: [transaction]
+                    properties:
+                      transaction: {$ref: '#/components/schemas/PaymentTransactionDto'}
+                      receipt: {$ref: '#/components/schemas/PaymentReceiptDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/payments/{id}/confirm:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [Accounting]
+      summary: Xác nhận giao dịch chuyển khoản đang chờ
+      operationId: accountingConfirmBankTransfer
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:730 (confirmBankTransfer)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.payments.update]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {type: object, maxProperties: 0}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/PaymentTransactionDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/payments/{id}/void:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [Accounting]
+      summary: Hủy giao dịch và ghi nguyên nhân
+      operationId: accountingVoidTransaction
+      description: Ghi lý do hủy và nhật ký, cập nhật số dư và trạng thái phiếu liên quan. Lịch sử vẫn tra được
+        sau khi hủy.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:800 (voidTransaction)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.payments.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountingVoidTransactionBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/PaymentTransactionDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/receipts:
+    get:
+      tags: [Accounting]
+      summary: Liệt kê phiếu thu và giao dịch đủ điều kiện cấp phiếu
+      operationId: accountingListReceipts
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:878 (listReceipts)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.receipts.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: object
+                    required: [receipts, eligibleConfirmedTransactions]
+                    properties:
+                      receipts:
+                        type: array
+                        items: {$ref: '#/components/schemas/PaymentReceiptDto'}
+                      eligibleConfirmedTransactions:
+                        type: array
+                        items: {$ref: '#/components/schemas/PaymentTransactionDto'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    post:
+      tags: [Accounting]
+      summary: Cấp phiếu thu cho giao dịch đã xác nhận
+      operationId: accountingCreateReceiptFromTransaction
+      description: Giao dịch phải Confirmed và chưa có phiếu. Sinh receiptNumber duy nhất ở server và lưu snapshot.
+        Gửi lại đồng thời phải tránh cấp hai số.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:903 (createReceiptFromTransaction)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.receipts.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountingCreateReceiptFromTransactionBody'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/PaymentReceiptDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/receivables:
+    get:
+      tags: [Accounting]
+      summary: Liệt kê khoản phải thu và số dư
+      operationId: accountingListReceivables
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:276 (listReceivables)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.receivables.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/EnrichedReceivableItem'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    post:
+      tags: [Accounting]
+      summary: Lập khoản phải thu từ ghi danh
+      operationId: accountingCreateReceivable
+      description: Lấy ghi danh đủ điều kiện, chốt học phí/miễn giảm, kiểm tra ngày hạn và số tiền. Ngăn lập trùng
+        khoản phải thu cùng căn cứ ghi danh.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:409 (createReceivable)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.receivables.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateReceivableInput'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/EnrichedReceivableItem'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/receivables/{id}:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    get:
+      tags: [Accounting]
+      summary: Xem công nợ, giao dịch và phiếu thu liên quan
+      operationId: accountingGetReceivableDetail
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:292 (getReceivableDetail)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.receivables.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ReceivableDetailBundle'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/receivables/{id}/cancel:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [Accounting]
+      summary: Hủy khoản phải thu kèm lý do
+      operationId: accountingCancelReceivable
+      description: Yêu cầu lý do. Kiểm tra cả giao dịch đã xác nhận và giao dịch đang chờ trước khi hủy.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:482 (cancelReceivable)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.receivables.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountingCancelReceivableBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/EnrichedReceivableItem'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/refunds:
+    get:
+      tags: [Accounting]
+      summary: Liệt kê yêu cầu hoàn tiền
+      operationId: accountingListRefunds
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:971 (listRefunds)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.refunds.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/RefundRequestDto'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    post:
+      tags: [Accounting]
+      summary: Tạo yêu cầu hoàn tiền
+      operationId: accountingCreateRefundRequest
+      description: Cần giao dịch gốc Confirmed, số tiền dương và lý do. Trừ các khoản hoàn đã cam kết khi kiểm tra
+        hạn mức còn lại. Nhánh mock tạo bản ghi ở trạng thái PendingApproval.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:991 (createRefundRequest)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.refunds.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateRefundInput'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/RefundRequestDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/refunds/{id}/status:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [Accounting]
+      summary: Chuyển bước duyệt và hoàn tiền
+      operationId: accountingTransitionRefundStatus
+      description: Requested → PendingApproval/Cancelled. PendingApproval → Approved/Rejected/Cancelled. Approved
+        → Completed/Cancelled. Cần finance.refunds.approve khi duyệt, từ chối hoặc hoàn tất. Từ chối cần reviewNote.
+        Kiểm tra số tiền hoàn khả dụng trong giao dịch.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:1078 (transitionRefundStatus)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.refunds.create, finance.refunds.approve]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountingTransitionRefundStatusBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/RefundRequestDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/reports:
+    get:
+      tags: [Accounting]
+      summary: Tổng hợp doanh thu, hoàn tiền và công nợ theo bộ lọc
+      operationId: accountingGetFinancialReport
+      description: Frontend gửi đủ bảy tên query bằng URLSearchParams. Giá trị ALL bỏ lọc danh mục/trạng thái. Khoảng
+        ngày có thể chứa chuỗi rỗng. Đọc như ngày nghiệp vụ Việt Nam.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:1166 (getFinancialReport)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.reports.view]
+      parameters:
+      - in: query
+        name: fromDate
+        required: true
+        schema:
+          anyOf:
+          - {type: string, format: date}
+          - {type: string, const: ''}
+      - in: query
+        name: toDate
+        required: true
+        schema:
+          anyOf:
+          - {type: string, format: date}
+          - {type: string, const: ''}
+      - in: query
+        name: courseId
+        required: true
+        schema: {type: string}
+      - in: query
+        name: classId
+        required: true
+        schema: {type: string}
+      - in: query
+        name: branchId
+        required: true
+        schema: {type: string}
+      - in: query
+        name: paymentMethod
+        required: true
+        schema:
+          type: string
+          enum: [ALL, cash, bank_transfer]
+      - in: query
+        name: transactionStatus
+        required: true
+        schema:
+          type: string
+          enum: [ALL, Confirmed, PendingVerification, Voided]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/FinancialReportSummary'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/transactions:
+    get:
+      tags: [Accounting]
+      summary: Đọc sổ giao dịch và nhật ký
+      operationId: accountingListTransactions
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:537 (listTransactions)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.transactions.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: object
+                    required: [transactions, auditLogs]
+                    properties:
+                      transactions:
+                        type: array
+                        items: {$ref: '#/components/schemas/PaymentTransactionDto'}
+                      auditLogs:
+                        type: array
+                        items: {$ref: '#/components/schemas/TransactionAuditLogDto'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/accounting/unbilled-enrollments:
+    get:
+      tags: [Accounting]
+      summary: Tra ghi danh đủ điều kiện lập khoản phải thu
+      operationId: accountingListUnbilledEnrollments
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/accounting/services/accountingApi.ts:322 (listUnbilledEnrollments)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [finance.receivables.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/UnbilledEnrollmentOption'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ec_session_token
+      description: Tên cookie mặc định của Express, tùy chỉnh qua SESSION_COOKIE_NAME.
+    bearerAuth: {type: http, scheme: bearer, description: Token phiên do máy chủ cấp. Backend hiện dùng token ngẫu
+        nhiên dạng opaque.}
+    guestSession:
+      type: apiKey
+      in: cookie
+      name: ec_guest_session
+      description: Đề xuất cho luồng TOEIC ẩn danh. Cookie HttpOnly riêng từng trình duyệt, gắn với các lượt thuộc
+        khách đó.
+  responses:
+    BadRequestError:
+      description: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: BAD_REQUEST, message: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.}
+    UnauthorizedError:
+      description: Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: UNAUTHORIZED, message: 'Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.'}
+    ForbiddenError:
+      description: Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: FORBIDDEN, message: 'Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.'}
+    NotFoundError:
+      description: Không tìm thấy tài nguyên trong phạm vi được xem.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: NOT_FOUND, message: Không tìm thấy tài nguyên trong phạm vi được xem.}
+    ConflictError:
+      description: Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: CONFLICT, message: 'Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.'}
+    ValidationError:
+      description: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+              details:
+              - {field: email, message: Email chưa đúng định dạng.}
+    InternalServerError:
+      description: Máy chủ không hoàn thành được yêu cầu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: INTERNAL_SERVER_ERROR, message: Máy chủ không hoàn thành được yêu cầu.}
+  schemas:
+    AccountingCancelReceivableBody:
+      type: object
+      required: [reason]
+      properties:
+        reason: {type: string}
+    AccountingCreateReceiptFromTransactionBody:
+      type: object
+      required: [transactionId]
+      properties:
+        transactionId: {type: string}
+        reasonContent: {type: string}
+        note: {type: string}
+    AccountingDashboardData:
+      type: object
+      required:
+      - period
+      - kpis
+      - dailyRevenueSeries
+      - monthlyRevenueSeries
+      - revenueByCourseSeries
+      - revenueByClassSeries
+      - debtBreakdownSlices
+      - recentTransactions
+      - upcomingDueReceivables
+      - overdueReceivables
+      - pendingTransactions
+      properties:
+        period: {$ref: '#/components/schemas/AccountingDashboardPeriod'}
+        kpis:
+          type: object
+          required:
+          - collectedTodayVnd
+          - collectedThisMonthVnd
+          - collectedInPeriodVnd
+          - totalReceivablesVnd
+          - totalOutstandingDebtVnd
+          - overdueDebtVnd
+          - transactionsTodayCount
+          - transactionsThisMonthCount
+          - transactionsInPeriodCount
+          - pendingVerificationCount
+          - overdueReceivablesCount
+          properties:
+            collectedTodayVnd: {type: integer}
+            collectedThisMonthVnd: {type: integer}
+            collectedInPeriodVnd: {type: integer}
+            totalReceivablesVnd: {type: integer}
+            totalOutstandingDebtVnd: {type: integer}
+            overdueDebtVnd: {type: integer}
+            transactionsTodayCount: {type: number}
+            transactionsThisMonthCount: {type: number}
+            transactionsInPeriodCount: {type: number}
+            pendingVerificationCount: {type: number}
+            overdueReceivablesCount: {type: number}
+        dailyRevenueSeries:
+          type: array
+          items:
+            type: object
+            required: [label, value, formattedValue]
+            properties:
+              label: {type: string}
+              value: {type: number}
+              formattedValue: {type: string}
+        monthlyRevenueSeries:
+          type: array
+          items:
+            type: object
+            required: [label, value, formattedValue]
+            properties:
+              label: {type: string}
+              value: {type: number}
+              formattedValue: {type: string}
+        revenueByCourseSeries:
+          type: array
+          items:
+            type: object
+            required: [label, value, formattedValue]
+            properties:
+              label: {type: string}
+              value: {type: number}
+              formattedValue: {type: string}
+        revenueByClassSeries:
+          type: array
+          items:
+            type: object
+            required: [label, value, formattedValue]
+            properties:
+              label: {type: string}
+              value: {type: number}
+              formattedValue: {type: string}
+        debtBreakdownSlices:
+          type: array
+          items:
+            type: object
+            required: [label, value, color]
+            properties:
+              label: {type: string}
+              value: {type: number}
+              color: {type: string}
+        recentTransactions:
+          type: array
+          items: {$ref: '#/components/schemas/PaymentTransactionDto'}
+        upcomingDueReceivables:
+          type: array
+          items: {$ref: '#/components/schemas/EnrichedReceivableItem'}
+        overdueReceivables:
+          type: array
+          items: {$ref: '#/components/schemas/EnrichedReceivableItem'}
+        pendingTransactions:
+          type: array
+          items: {$ref: '#/components/schemas/PaymentTransactionDto'}
+    AccountingDashboardPeriod:
+      type: string
+      enum: [all, today, 30d, this_month]
+    AccountingTransitionRefundStatusBody:
+      type: object
+      required: [refundId, toStatus]
+      properties:
+        refundId: {type: string}
+        toStatus:
+          type: string
+          enum: [Completed, Cancelled, Approved, Rejected, Requested, PendingApproval]
+        reviewNote: {type: string}
+    AccountingVoidTransactionBody:
+      type: object
+      required: [voidReason]
+      properties:
+        voidReason: {type: string}
+    ApiErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success: {type: boolean, const: false}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+              - BAD_REQUEST
+              - UNAUTHORIZED
+              - FORBIDDEN
+              - NOT_FOUND
+              - CONFLICT
+              - VALIDATION_ERROR
+              - TOO_MANY_REQUESTS
+              - INTERNAL_SERVER_ERROR
+            message: {type: string}
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: {type: string}
+                  message: {type: string}
+    CreateReceivableInput:
+      type: object
+      required: [enrollmentId, discountAmountVnd, dueDate]
+      properties:
+        enrollmentId: {type: string}
+        discountAmountVnd: {type: integer, minimum: 0}
+        discountReason: {type: string}
+        dueDate: {type: string}
+        note: {type: string}
+    CreateRefundInput:
+      type: object
+      required: [originalTransactionId, amountVnd, paymentMethod, reason]
+      properties:
+        originalTransactionId: {type: string}
+        amountVnd: {type: integer, minimum: 1}
+        paymentMethod:
+          type: string
+          enum: [cash, bank_transfer]
+        reason: {type: string, minLength: 1}
+    EnrichedReceivableItem:
+      type: object
+      required:
+      - paidConfirmedVnd
+      - pendingVerificationVnd
+      - refundedCompletedVnd
+      - remainingVnd
+      - netCollectedVnd
+      - derivedStatus
+      - transactionsCount
+      - id
+      - receivableCode
+      - studentId
+      - studentCode
+      - studentName
+      - studentPhone
+      - enrollmentId
+      - courseId
+      - courseName
+      - classId
+      - classCode
+      - branchId
+      - branchName
+      - listedTuitionVnd
+      - discountAmountVnd
+      - totalReceivableVnd
+      - dueDate
+      - isCancelled
+      - createdByUserId
+      - createdByName
+      - createdAt
+      - updatedAt
+      properties:
+        paidConfirmedVnd: {type: integer}
+        pendingVerificationVnd: {type: integer}
+        refundedCompletedVnd: {type: integer}
+        remainingVnd: {type: integer}
+        netCollectedVnd: {type: integer}
+        derivedStatus:
+          type: string
+          enum: [Cancelled, Unpaid, PartiallyPaid, Paid, Overdue]
+        transactionsCount: {type: number}
+        id: {type: string}
+        receivableCode: {type: string}
+        studentId: {type: string}
+        studentCode: {type: string}
+        studentName: {type: string}
+        studentPhone: {type: string}
+        enrollmentId: {type: string}
+        courseId: {type: string}
+        courseName: {type: string}
+        classId: {type: string}
+        classCode: {type: string}
+        branchId: {type: string}
+        branchName: {type: string}
+        tuitionPolicyId: {type: string}
+        tuitionPolicyCode: {type: string}
+        listedTuitionVnd: {type: integer}
+        discountAmountVnd: {type: integer}
+        discountReason: {type: string}
+        totalReceivableVnd: {type: integer}
+        dueDate: {type: string}
+        isCancelled: {type: boolean}
+        cancelReason: {type: string}
+        note: {type: string}
+        createdByUserId: {type: string}
+        createdByName: {type: string}
+        createdAt: {type: string}
+        updatedAt: {type: string}
+    FinancialReportSummary:
+      type: object
+      required:
+      - totalReceivableVnd
+      - totalCollectedVnd
+      - totalRefundedVnd
+      - netCollectedVnd
+      - outstandingDebtVnd
+      - collectionRatePercent
+      - byCourseRows
+      - byBranchRows
+      - filteredTransactions
+      - filteredRefunds
+      - auditLogs
+      properties:
+        totalReceivableVnd: {type: integer}
+        totalCollectedVnd: {type: integer}
+        totalRefundedVnd: {type: integer}
+        netCollectedVnd: {type: integer}
+        outstandingDebtVnd: {type: integer}
+        collectionRatePercent: {type: number}
+        byCourseRows:
+          type: array
+          items:
+            type: object
+            required: [courseId, courseName, receivableVnd, collectedVnd, refundedVnd, netVnd, debtVnd]
+            properties:
+              courseId: {type: string}
+              courseName: {type: string}
+              receivableVnd: {type: integer}
+              collectedVnd: {type: integer}
+              refundedVnd: {type: integer}
+              netVnd: {type: integer}
+              debtVnd: {type: integer}
+        byBranchRows:
+          type: array
+          items:
+            type: object
+            required: [branchId, branchName, receivableVnd, collectedVnd, refundedVnd, netVnd, debtVnd]
+            properties:
+              branchId: {type: string}
+              branchName: {type: string}
+              receivableVnd: {type: integer}
+              collectedVnd: {type: integer}
+              refundedVnd: {type: integer}
+              netVnd: {type: integer}
+              debtVnd: {type: integer}
+        filteredTransactions:
+          type: array
+          items: {$ref: '#/components/schemas/PaymentTransactionDto'}
+        filteredRefunds:
+          type: array
+          items: {$ref: '#/components/schemas/RefundRequestDto'}
+        auditLogs:
+          type: array
+          items: {$ref: '#/components/schemas/TransactionAuditLogDto'}
+    PaymentReceiptDto:
+      type: object
+      required:
+      - id
+      - receiptNumber
+      - transactionId
+      - transactionCode
+      - receivableId
+      - receivableCode
+      - studentId
+      - studentCode
+      - payerName
+      - cashierUserId
+      - cashierName
+      - amountVnd
+      - paymentMethod
+      - reasonContent
+      - issuedAt
+      properties:
+        id: {type: string}
+        receiptNumber: {type: string}
+        transactionId: {type: string}
+        transactionCode: {type: string}
+        receivableId: {type: string}
+        receivableCode: {type: string}
+        studentId: {type: string}
+        studentCode: {type: string}
+        studentName: {type: string}
+        payerName: {type: string}
+        cashierUserId: {type: string}
+        cashierName: {type: string}
+        amountVnd: {type: integer}
+        paymentMethod:
+          type: string
+          enum: [cash, bank_transfer]
+        reasonContent: {type: string}
+        issuedAt: {type: string}
+        isVoided:
+          anyOf:
+          - {type: boolean}
+        voidReason: {type: string}
+        voidedAt: {type: string}
+        note: {type: string}
+    PaymentTransactionDto:
+      type: object
+      required:
+      - id
+      - transactionCode
+      - receivableId
+      - receivableCode
+      - studentId
+      - studentCode
+      - studentName
+      - courseId
+      - courseName
+      - classId
+      - classCode
+      - branchId
+      - branchName
+      - amountVnd
+      - paymentMethod
+      - paidAt
+      - payerName
+      - recordedByUserId
+      - recordedByName
+      - status
+      - createdAt
+      properties:
+        id: {type: string}
+        transactionCode: {type: string}
+        receivableId: {type: string}
+        receivableCode: {type: string}
+        studentId: {type: string}
+        studentCode: {type: string}
+        studentName: {type: string}
+        courseId: {type: string}
+        courseName: {type: string}
+        classId: {type: string}
+        classCode: {type: string}
+        branchId: {type: string}
+        branchName: {type: string}
+        amountVnd: {type: integer}
+        paymentMethod:
+          type: string
+          enum: [cash, bank_transfer]
+        paidAt: {type: string}
+        payerName: {type: string}
+        recordedByUserId: {type: string}
+        recordedByName: {type: string}
+        status:
+          type: string
+          enum: [Confirmed, PendingVerification, Voided]
+        bankTransferMeta:
+          type: object
+          required: [bankName, referenceCode, transferContent]
+          properties:
+            bankName: {type: string}
+            referenceCode: {type: string}
+            transferContent: {type: string}
+            verifiedByName: {type: string}
+            verifiedAt: {type: string}
+        voidReason: {type: string}
+        voidedAt: {type: string}
+        voidedByName: {type: string}
+        note: {type: string}
+        receiptId: {type: string}
+        receiptNumber: {type: string}
+        createdAt: {type: string}
+    ReceivableDetailBundle:
+      type: object
+      required: [receivable, transactions, receipts, refunds]
+      properties:
+        receivable: {$ref: '#/components/schemas/EnrichedReceivableItem'}
+        transactions:
+          type: array
+          items: {$ref: '#/components/schemas/PaymentTransactionDto'}
+        receipts:
+          type: array
+          items: {$ref: '#/components/schemas/PaymentReceiptDto'}
+        refunds:
+          type: array
+          items: {$ref: '#/components/schemas/RefundRequestDto'}
+    RecordPaymentInput:
+      type: object
+      required: [receivableId, amountVnd, paymentMethod, payerName, markAsConfirmed, issueReceiptImmediately]
+      properties:
+        receivableId: {type: string}
+        amountVnd: {type: integer, minimum: 1}
+        paymentMethod:
+          type: string
+          enum: [cash, bank_transfer]
+        payerName: {type: string}
+        paidDate: {type: string}
+        markAsConfirmed: {type: boolean}
+        issueReceiptImmediately: {type: boolean}
+        bankName: {type: string}
+        referenceCode: {type: string}
+        transferContent: {type: string}
+        note: {type: string}
+      allOf:
+      - if:
+          properties:
+            paymentMethod: {type: string, const: bank_transfer}
+          required: [paymentMethod]
+        then:
+          required: [bankName, referenceCode]
+    RefundRequestDto:
+      type: object
+      required:
+      - id
+      - refundCode
+      - receivableId
+      - receivableCode
+      - originalTransactionId
+      - originalTransactionCode
+      - studentId
+      - studentCode
+      - studentName
+      - courseId
+      - courseName
+      - classId
+      - classCode
+      - branchId
+      - amountVnd
+      - paymentMethod
+      - reason
+      - status
+      - requestedByUserId
+      - requestedByName
+      - requestedAt
+      properties:
+        id: {type: string}
+        refundCode: {type: string}
+        receivableId: {type: string}
+        receivableCode: {type: string}
+        originalTransactionId: {type: string}
+        originalTransactionCode: {type: string}
+        studentId: {type: string}
+        studentCode: {type: string}
+        studentName: {type: string}
+        courseId: {type: string}
+        courseName: {type: string}
+        classId: {type: string}
+        classCode: {type: string}
+        branchId: {type: string}
+        amountVnd: {type: integer}
+        paymentMethod:
+          type: string
+          enum: [cash, bank_transfer]
+        reason: {type: string}
+        status:
+          type: string
+          enum: [Completed, Cancelled, Approved, Rejected, Requested, PendingApproval]
+        requestedByUserId: {type: string}
+        requestedByName: {type: string}
+        requestedAt: {type: string}
+        reviewedByUserId: {type: string}
+        reviewedByName: {type: string}
+        reviewedAt: {type: string}
+        reviewNote: {type: string}
+        completedAt: {type: string}
+    StudentReceiptViewDto:
+      type: object
+      required: [id, receiptNumber, transactionCode, amountVnd, paymentMethod, paidAt, issuedAt, reasonContent]
+      properties:
+        id: {type: string}
+        receiptNumber: {type: string}
+        transactionCode: {type: string}
+        amountVnd: {type: integer}
+        paymentMethod:
+          type: string
+          enum: [cash, bank_transfer]
+        paidAt: {type: string}
+        issuedAt: {type: string}
+        reasonContent: {type: string}
+    StudentTuitionItemDto:
+      type: object
+      required:
+      - receivableId
+      - receivableCode
+      - courseId
+      - courseName
+      - classId
+      - classCode
+      - branchName
+      - listedTuitionVnd
+      - discountAmountVnd
+      - totalReceivableVnd
+      - paidConfirmedVnd
+      - pendingVerificationVnd
+      - remainingVnd
+      - dueDate
+      - status
+      - receipts
+      properties:
+        receivableId: {type: string}
+        receivableCode: {type: string}
+        courseId: {type: string}
+        courseName: {type: string}
+        classId: {type: string}
+        classCode: {type: string}
+        branchName: {type: string}
+        listedTuitionVnd: {type: integer}
+        discountAmountVnd: {type: integer}
+        discountReason: {type: string}
+        totalReceivableVnd: {type: integer}
+        paidConfirmedVnd: {type: integer}
+        pendingVerificationVnd: {type: integer}
+        remainingVnd: {type: integer}
+        dueDate: {type: string}
+        status:
+          type: string
+          enum: [Cancelled, Unpaid, PartiallyPaid, Paid, Overdue]
+        receipts:
+          type: array
+          items: {$ref: '#/components/schemas/StudentReceiptViewDto'}
+    StudentTuitionOverviewDto:
+      type: object
+      required: [studentId, studentCode, totalReceivableVnd, totalPaidConfirmedVnd, totalRemainingVnd, items]
+      properties:
+        studentId: {type: string}
+        studentCode: {type: string}
+        totalReceivableVnd: {type: integer}
+        totalPaidConfirmedVnd: {type: integer}
+        totalRemainingVnd: {type: integer}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/StudentTuitionItemDto'}
+    TransactionAuditLogDto:
+      type: object
+      required: [id, transactionId, action, actorUserId, actorName, occurredAt, detail]
+      properties:
+        id: {type: string}
+        transactionId: {type: string}
+        action:
+          type: string
+          enum: [created, confirmed, voided, note_updated]
+        actorUserId: {type: string}
+        actorName: {type: string}
+        occurredAt: {type: string}
+        detail: {type: string}
+    UnbilledEnrollmentOption:
+      type: object
+      required:
+      - enrollmentId
+      - enrollmentCode
+      - studentId
+      - studentCode
+      - studentName
+      - studentPhone
+      - courseId
+      - courseName
+      - classId
+      - classCode
+      - branchId
+      - branchName
+      - agreedTuitionVnd
+      - listedTuitionVnd
+      - suggestedDiscountVnd
+      properties:
+        enrollmentId: {type: string}
+        enrollmentCode: {type: string}
+        studentId: {type: string}
+        studentCode: {type: string}
+        studentName: {type: string}
+        studentPhone: {type: string}
+        courseId: {type: string}
+        courseName: {type: string}
+        classId: {type: string}
+        classCode: {type: string}
+        branchId: {type: string}
+        branchName: {type: string}
+        agreedTuitionVnd: {type: integer}
+        suggestedPolicyId: {type: string}
+        suggestedPolicyCode: {type: string}
+        listedTuitionVnd: {type: integer}
+        suggestedDiscountVnd: {type: integer}

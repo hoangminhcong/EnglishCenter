@@ -78,9 +78,6 @@ function parseStudyDaysToUtcDays(studyDays: string): number[] {
   if (/\bcn\b|chủ\s*nhật|chu\s*nhat/.test(lower)) {
     set.add(0)
   }
-  if (set.size === 0) {
-    return [1, 3, 5]
-  }
   return Array.from(set).sort((a, b) => a - b)
 }
 
@@ -88,15 +85,19 @@ function generateSessionDatesFromStart(
   startDateYmd: string,
   studyDays: string,
   count: number,
+  endDateYmd?: string,
 ): string[] {
   const utcWeekdays = parseStudyDaysToUtcDays(studyDays)
+  if (utcWeekdays.length === 0) return []
   const [sy = 2026, sm = 10, sd = 1] = startDateYmd.slice(0, 10).split('-').map(Number)
   const dates: string[] = []
   let offset = 0
   while (dates.length < count && offset < count * 14 + 30) {
     const dt = new Date(Date.UTC(sy, sm - 1, sd + offset))
+    const ymd = dt.toISOString().slice(0, 10)
+    if (endDateYmd && ymd > endDateYmd) break
     if (utcWeekdays.includes(dt.getUTCDay())) {
-      dates.push(dt.toISOString().slice(0, 10))
+      dates.push(ymd)
     }
     offset += 1
   }
@@ -130,12 +131,11 @@ export function syncClassScheduleSessions(
   const branchName =
     options?.branchName ??
     (cls.studyMode === 'Online' ? 'TOEIC Online (Trực tuyến tương tác)' : cls.branchId)
-  const totalSessions = Math.max(
-    12,
-    Math.min(32, options?.totalSessions ?? (prevForClass.length >= 12 ? prevForClass.length : 24)),
-  )
-
-  const generatedDates = generateSessionDatesFromStart(cls.startDate, cls.studyDays, totalSessions)
+  const plannedCount = options?.totalSessions ?? (prevForClass.length || 24)
+  const generatedDates = /^\d{2}:\d{2}$/.test(cls.startTime)
+    ? generateSessionDatesFromStart(cls.startDate, cls.studyDays, plannedCount, cls.endDate)
+    : []
+  const totalSessions = generatedDates.length
   const firstDateYmd = generatedDates[0] ?? cls.startDate
   const [fy = 2026, fm = 10, fd = 1] = firstDateYmd.split('-').map(Number)
   const firstUtcMs = Date.UTC(fy, fm - 1, fd)

@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { pool, type DbClient } from '../../config/db.js';
 import type { AccountStatus, AccountType, RoleCode } from '../../shared/constants/roles.js';
 import type { CreateStudentInput, UserIdentityRecord } from './user.schema.js';
+import type { StaffAccount, StaffEmployee, StaffGrant } from './user.schema.ts';
 
 type RawIdentityRow = {
   id: string;
@@ -117,12 +118,21 @@ export async function existsByUsername(
   return Boolean(res.rows[0]?.exists);
 }
 
+export async function lockRegistrationIdentifiers(username: string, emails: string | string[], db: DbClient = pool) {
+  // Login is case-insensitive. Serialize registrations even when the submitted casing differs.
+  await db.query("SELECT pg_advisory_xact_lock(1, hashtext(lower($1)))", [username]);
+  for (const email of [...new Set([emails].flat().map(value => value.toLowerCase()))].sort()) {
+    await db.query("SELECT pg_advisory_xact_lock(2, hashtext($1))", [email]);
+  }
+}
+
 export async function existsByEmail(
   email: string,
   db: DbClient = pool,
 ): Promise<boolean> {
   const res = await db.query<{ exists: boolean }>(
-    'SELECT EXISTS (SELECT 1 FROM user_accounts WHERE LOWER(email) = LOWER($1)) AS exists',
+    `SELECT EXISTS (SELECT 1 FROM user_accounts WHERE LOWER(email) = LOWER($1)
+       UNION ALL SELECT 1 FROM employee_profiles WHERE LOWER(email) = LOWER($1)) AS exists`,
     [email],
   );
   return Boolean(res.rows[0]?.exists);
@@ -236,4 +246,61 @@ export async function updateLastLoginAt(
     [userId],
   );
   return (res.rows[0]?.last_login_at ?? new Date()).toISOString();
+}
+
+export async function getStaffProfile(userId: string, db: DbClient = pool) {
+  const { rows } = await db.query<{ account: StaffAccount; employee: StaffEmployee }>(
+    `SELECT jsonb_strip_nulls(jsonb_build_object(
+        'id', u.id, 'username', u.username, 'email', u.email, 'accountType', u.account_type,
+        'status', u.status, 'provisioningMethod', u.provisioning_method,
+        'mustChangePassword', u.must_change_password, 'invitationSentAt', u.invitation_sent_at,
+        'createdAt', u.created_at, 'updatedAt', u.updated_at))
+        || jsonb_build_object('lastLoginAt', u.last_login_at) AS account,
+      jsonb_strip_nulls(jsonb_build_object(
+        'id', e.id, 'userId', u.id, 'employeeCode', e.employee_code, 'fullName', e.full_name,
+        'phone', e.phone, 'email', e.email, 'profileType', e.profile_type, 'branchId', b.id,
+        'branchName', b.name, 'departmentId', d.id, 'departmentName', d.name, 'jobTitle', e.job_title,
+        'status', e.status, 'verifiedToeicScore', e.verified_toeic_score,
+        'specializations', e.specializations)) AS employee
+     FROM user_accounts u JOIN employee_profiles e ON u.id = e.user_id
+     JOIN branches b ON b.id = e.branch_id JOIN departments d ON d.id = e.department_id
+     WHERE u.id = $1 AND u.account_type = 'STAFF' AND u.is_active AND u.deleted_at IS NULL
+       AND e.status = 'ACTIVE' AND e.is_active AND e.deleted_at IS NULL`, [userId]);
+  return rows[0];
+}
+
+export async function getStaffGrants(userId: string, db: DbClient = pool) {
+  const { rows } = await db.query<StaffGrant>(
+    `SELECT r.code AS role, p.code AS permission, a.scope_type AS type, a.scope_ids AS "scopeIds"
+     FROM user_role_assignments a JOIN roles r ON r.id = a.role_id
+     LEFT JOIN role_permissions rp ON rp.role_id = r.id
+     LEFT JOIN permissions p ON p.id = rp.permission_id
+     WHERE a.user_id = $1 AND a.is_active AND r.is_active AND r.portal_type = 'STAFF'
+     ORDER BY a.created_at, a.id, p.code`, [userId]);
+  return rows;
+}
+
+export async function updateOwnPhone(userId: string, phone: string, db: DbClient = pool) {
+  const result = await db.query(
+    `UPDATE employee_profiles SET phone = $2
+     WHERE user_id = $1 AND is_active AND status = 'ACTIVE' AND deleted_at IS NULL`, [userId, phone]);
+  return result.rowCount === 1;
+}
+
+export async function lockAccount(userId: string, db: DbClient = pool) {
+  await db.query('SELECT id FROM user_accounts WHERE id = $1 FOR UPDATE', [userId]);
+}
+
+export async function setPassword(userId: string, passwordHash: string, db: DbClient = pool) {
+  await db.query(
+    `UPDATE user_accounts SET password_hash = $2, status = 'ACTIVE', must_change_password = false
+     WHERE id = $1`, [userId, passwordHash]);
+}
+
+export async function recordOwnAction(userId: string,
+  action: 'OWN_PROFILE_UPDATED' | 'FIRST_LOGIN_PASSWORD_CHANGED' | 'OWN_PASSWORD_CHANGED',
+  summary: string, db: DbClient = pool) {
+  await db.query(
+    `INSERT INTO account_audit_logs (target_user_id, actor_user_id, action_type, next_summary)
+     VALUES ($1, $1, $2, $3)`, [userId, action, summary]);
 }

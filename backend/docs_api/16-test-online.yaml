@@ -1,0 +1,1112 @@
+openapi: 3.1.0
+info:
+  title: English Center — 16. Làm bài thi trực tuyến và lịch sử
+  version: 1.1.0
+  description: |-
+    Hợp đồng triển khai rút từ nhánh HTTP của hai ứng dụng trong frontent/apps, kiểu TypeScript mà từng adapter đọc, và router Express trong backend/src. Tra theo tag, sau đó xem parameters, requestBody và responses của từng thao tác.
+
+    Base path /api/v1. Dữ liệu JSON dạng camelCase. Mã trạng thái nghiệp vụ phân biệt hoa thường theo từng schema. ID là chuỗi opaque trên HTTP. Trả tiền VND bằng số nguyên JSON, ngày nghiệp vụ YYYY-MM-DD theo Asia/Ho_Chi_Minh và thời điểm bằng ISO 8601 có múi giờ.
+
+    Phản hồi thành công có {success:true,data,message?}. Client bóc data đúng một lần. Danh sách khai báo array cần trả data là mảng, kể cả khi rỗng. Nhiều bảng lọc và phân trang trong trình duyệt. Endpoint trả bundle phải giữ nguyên các trường tổng hợp. Lệnh 204 có body rỗng.
+
+    x-backend-status phân biệt implemented (đã gắn router), partial (mới hỗ trợ học viên) và planned (cần xây). x-frontend trỏ tới nơi gọi trong repo. Hai GET ghi contract-only được giữ từ đặc tả cũ cho đồng bộ CMS. Mã HTTP và RBAC cho phần planned là hợp đồng đề xuất để triển khai.
+
+    Với nhân sự, áp dụng permission và scope theo phiên, gồm OWN, TEAM, BRANCH hoặc ALL. x-permissions-any liệt kê các quyền có thể mở thao tác. Các điều kiện theo trạng thái được ghi tại description. Xác thực lại dữ liệu tham chiếu, chủ sở hữu, danh tính người thao tác và giờ hệ thống tại server. Khi ID cùng xuất hiện ở URL và body, yêu cầu chúng khớp.
+servers:
+- {url: /api/v1, description: Cùng origin hoặc qua reverse proxy}
+- {url: 'http://127.0.0.1:3000/api/v1', description: Express local theo cấu hình mặc định}
+x-implementation-phase:
+  number: 16
+  dependsOn: [01-auth.yaml, 05-toeic-config.yaml, 15-test-authoring.yaml]
+  notes:
+  - Đề công khai, bắt đầu/tiếp tục, lưu tiến độ/audio, bỏ lượt, nộp/chấm, kết quả và lịch sử.
+  - Quản lý chủ lượt thi của tài khoản và khách; cookie định danh chủ khách riêng, cách ly trình duyệt. Cố định
+    testId theo định danh phiên bản bất biến.
+  - Route literal in-progress phải đứng trước route attemptId; không gửi key/lời giải trước chấm.
+  - 'Nghiệm thu: xuất bản A → làm/lưu → publish B → tiếp tục/chấm bản A; kiểm tra deadline, chủ sở hữu và chặn xem
+    đáp án sớm.'
+  sourceOfTruth: openapi.yaml (v1.1.0). File này là bản trích xuất; giữ nguyên hợp đồng từng operation.
+  commonRules: Đọc 00-IMPLEMENTATION-ORDER.md, AGENTS.md, tiến độ và code/schema/migration có liên quan. Không tái
+    tạo shared code; test theo contract/RBAC/scope.
+tags:
+- name: TestOnline
+  description: Danh mục đề công khai, làm bài, lưu tiến độ, chấm và lịch sử. Kiểm tra quyền sở hữu cho mọi thao
+    tác trên lượt và lịch sử.
+paths:
+  /public/test-attempts/{attemptId}:
+    parameters:
+    - in: path
+      name: attemptId
+      required: true
+      schema: {type: string, minLength: 1}
+    get:
+      tags: [TestOnline]
+      summary: Khôi phục trạng thái lượt thi của chủ phiên
+      operationId: testOnlineGetAttemptById
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:111 (getAttemptById)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      - guestSession: []
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/TestAttempt'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/test-attempts/{attemptId}/discard:
+    parameters:
+    - in: path
+      name: attemptId
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [TestOnline]
+      summary: Bỏ lượt đang làm
+      operationId: testOnlineDiscardInProgressAttempt
+      description: Đóng lượt đang làm của chủ phiên, tránh khôi phục lại từ in-progress. Enum client chỉ có in_progress/submitted/expired.
+        Nhánh mock biểu diễn lượt bỏ bằng expired.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:66 (discardInProgressAttempt)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      - guestSession: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {type: object, maxProperties: 0}
+      responses:
+        '204': {description: 'Đã xử lý thành công, body rỗng.'}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/test-attempts/{attemptId}/progress:
+    parameters:
+    - in: path
+      name: attemptId
+      required: true
+      schema: {type: string, minLength: 1}
+    patch:
+      tags: [TestOnline]
+      summary: Lưu tiến độ, trạng thái audio hoặc xác nhận bắt đầu Part
+      operationId: testOnlineSaveAttemptProgress
+      description: Ba dạng body gồm tiến độ câu hỏi, {audioGroupId,status} và {action:'confirm_part_intro',partNumber,firstQuestionId?}.
+        Kiểm tra câu và lựa chọn thuộc phiên bản/Part đã chọn. Chỉ ghi khi lượt còn mở, giữ trạng thái audio qua
+        reload, dùng giờ server để dừng/tiếp tục đồng hồ ở màn giới thiệu.
+      x-backend-status: planned
+      x-frontend:
+      - frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:145 (saveAttemptProgress)
+      - frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:185 (updateAudioStatus)
+      - frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:202 (confirmPartIntroduction)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      - guestSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - {$ref: '#/components/schemas/AttemptProgressPatch'}
+              - {$ref: '#/components/schemas/AttemptAudioPatch'}
+              - {$ref: '#/components/schemas/AttemptPartIntroPatch'}
+            examples:
+              tienDo:
+                value:
+                  answers: {q1: B}
+                  flaggedQuestionIds: [q1]
+              audio:
+                value: {audioGroupId: g1, status: PLAYING}
+              batDauPart:
+                value: {action: confirm_part_intro, partNumber: 2, firstQuestionId: q7}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/TestAttempt'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/test-attempts/{attemptId}/result:
+    parameters:
+    - in: path
+      name: attemptId
+      required: true
+      schema: {type: string, minLength: 1}
+    get:
+      tags: [TestOnline]
+      summary: Đọc điểm và lời giải sau khi kết thúc lượt thi
+      operationId: testOnlineGetAttemptResult
+      description: Chỉ trả kết quả đã chấm của chủ lượt. Trước khi có kết quả, adapter xử lý 404.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:279 (getAttemptResult)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      - guestSession: []
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/TestAttemptResult'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/test-attempts/{attemptId}/submit:
+    parameters:
+    - in: path
+      name: attemptId
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [TestOnline]
+      summary: Kết thúc lượt thi và trả kết quả chấm
+      operationId: testOnlineSubmitAttempt
+      description: Chấm trên đáp án và thang điểm của phiên bản đã chốt. Kiểm tra hạn bằng giờ server. Ghi kết quả
+        và kết thúc lượt trong cùng giao dịch. Retry trả lại cùng kết quả. Với bài làm một phần, các điểm quy đổi
+        có thể null. Trả reviews và thống kê từng Part.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:245 (submitAttempt)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      - guestSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TestOnlineSubmitAttemptBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/TestAttemptResult'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/test-attempts/in-progress:
+    get:
+      tags: [TestOnline]
+      summary: Tìm lượt đang làm của chủ phiên theo slug đề
+      operationId: testOnlineFindInProgressAttemptByTestSlug
+      description: Lọc theo chủ phiên, testSlug và in_progress. Khi chưa có lượt đang làm, trả 200 với data=null.
+        Adapter cũng xử lý 404.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:38 (findInProgressAttemptByTestSlug)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      - guestSession: []
+      - {}
+      parameters:
+      - in: query
+        name: testSlug
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    anyOf:
+                    - {type: 'null'}
+                    - {$ref: '#/components/schemas/TestAttempt'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/test-attempts/start:
+    post:
+      tags: [TestOnline]
+      summary: Khởi tạo lượt làm đề theo thời lượng và các Part đã chọn
+      operationId: testOnlineStartAttempt
+      description: Kiểm tra đề công khai, testId/testSlug cùng đề, Part và thời lượng được phép. Server gắn chủ
+        sở hữu, chốt phiên bản đề và thang điểm, sinh startedAt và deadlineAt. Đề xuất cấp cookie khách riêng khi
+        chưa đăng nhập để giữ luồng làm bài hiện có.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:85 (startAttempt)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      - guestSession: []
+      - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StartAttemptPayload'}
+            example:
+              testId: de-01-v2
+              testSlug: toeic-mini-01
+              practiceMode: custom_parts
+              selectedParts: [5]
+              selectedDuration: 15
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/TestAttempt'}
+                  message: {type: string}
+          headers:
+            Set-Cookie:
+              description: Đề xuất cấp cookie phiên khách khi cần gắn chủ lượt thi.
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/test-history:
+    get:
+      tags: [TestOnline]
+      summary: Tra lịch sử thi của chủ phiên
+      operationId: testOnlineGetHistory
+      description: Lọc theo chủ phiên rồi theo từ khóa, slug, trạng thái và khoảng ngày. SortOrder mặc định newest.
+        attemptSequenceNumber là số thứ tự làm cùng đề theo trình tự thời gian. UI nhận mảng đầy đủ. Đề xuất trả
+        mảng rỗng cho trình duyệt chưa có phiên khách hay tài khoản.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/test-online/api/historyApi.ts:34 (getHistory)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      - guestSession: []
+      - {}
+      parameters:
+      - in: query
+        name: keyword
+        required: false
+        schema: {type: string}
+      - in: query
+        name: testSlug
+        required: false
+        schema: {type: string}
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum: [submitted, in_progress, expired, all]
+      - in: query
+        name: fromDate
+        required: false
+        schema: {type: string, format: date}
+      - in: query
+        name: toDate
+        required: false
+        schema: {type: string, format: date}
+      - in: query
+        name: sortOrder
+        required: false
+        schema:
+          type: string
+          enum: [newest, oldest]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/TestHistoryRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/test-history/{attemptId}:
+    parameters:
+    - in: path
+      name: attemptId
+      required: true
+      schema: {type: string, minLength: 1}
+    get:
+      tags: [TestOnline]
+      summary: Xem lại lượt thi với đề và kết quả tương ứng
+      operationId: testOnlineGetHistoryDetail
+      description: Trả bộ {attempt,result,test} của cùng chủ sở hữu. result có thể null khi chưa chấm. test là nội
+        dung tương ứng với phiên bản đã làm.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/test-online/api/historyApi.ts:106 (getHistoryDetail)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      - guestSession: []
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/TestHistoryDetailPayload'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/tests:
+    get:
+      tags: [TestOnline]
+      summary: Liệt kê đề thi đã xuất bản
+      operationId: testOnlineGetTests
+      description: Chỉ xuất bản phiên bản hợp lệ, trả mảng Test theo DTO của client. Lược bỏ answerKeys, lời giải,
+        transcript đáp án và dữ liệu biên tập ở mọi cấp.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/test-online/api/testApi.ts:41 (getTests)']
+      security: []
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/Test'}
+                  message: {type: string}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/tests/{slug}:
+    parameters:
+    - in: path
+      name: slug
+      required: true
+      schema: {type: string, minLength: 1}
+    get:
+      tags: [TestOnline]
+      summary: Xem cấu trúc và nội dung đề theo slug
+      operationId: testOnlineGetTestBySlug
+      description: Trang thiết lập và hiển thị đề cần parts, questionGroups, questions và options của bản công khai
+        hiện hành. Dùng cùng bộ lọc đáp án như danh sách.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/test-online/api/testApi.ts:51 (getTestBySlug)']
+      security: []
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/Test'}
+                  message: {type: string}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/tests/id/{testId}:
+    parameters:
+    - in: path
+      name: testId
+      required: true
+      schema: {type: string, minLength: 1}
+    get:
+      tags: [TestOnline]
+      summary: Tải nội dung đề theo định danh mà lượt thi sử dụng
+      operationId: testOnlinePublicTestById
+      description: useTestAttemptSession tải /id/{testId} ngay sau khi đọc attempt và không truyền versionId. Đề
+        xuất cho TestAttempt.testId tham chiếu định danh nội dung phiên bản bất biến có thể tra tại route này. List/slug
+        dùng phiên bản hiện hành. Version cũ phải khôi phục được cho chủ lượt thi sau lần xuất bản kế tiếp.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/test-online/api/testApi.ts:65 (getTestById)']
+      security: []
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/Test'}
+                  message: {type: string}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ec_session_token
+      description: Tên cookie mặc định của Express, tùy chỉnh qua SESSION_COOKIE_NAME.
+    bearerAuth: {type: http, scheme: bearer, description: Token phiên do máy chủ cấp. Backend hiện dùng token ngẫu
+        nhiên dạng opaque.}
+    guestSession:
+      type: apiKey
+      in: cookie
+      name: ec_guest_session
+      description: Đề xuất cho luồng TOEIC ẩn danh. Cookie HttpOnly riêng từng trình duyệt, gắn với các lượt thuộc
+        khách đó.
+  responses:
+    BadRequestError:
+      description: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: BAD_REQUEST, message: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.}
+    UnauthorizedError:
+      description: Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: UNAUTHORIZED, message: 'Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.'}
+    ForbiddenError:
+      description: Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: FORBIDDEN, message: 'Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.'}
+    NotFoundError:
+      description: Không tìm thấy tài nguyên trong phạm vi được xem.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: NOT_FOUND, message: Không tìm thấy tài nguyên trong phạm vi được xem.}
+    ConflictError:
+      description: Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: CONFLICT, message: 'Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.'}
+    ValidationError:
+      description: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+              details:
+              - {field: email, message: Email chưa đúng định dạng.}
+    InternalServerError:
+      description: Máy chủ không hoàn thành được yêu cầu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: INTERNAL_SERVER_ERROR, message: Máy chủ không hoàn thành được yêu cầu.}
+  schemas:
+    ApiErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success: {type: boolean, const: false}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+              - BAD_REQUEST
+              - UNAUTHORIZED
+              - FORBIDDEN
+              - NOT_FOUND
+              - CONFLICT
+              - VALIDATION_ERROR
+              - TOO_MANY_REQUESTS
+              - INTERNAL_SERVER_ERROR
+            message: {type: string}
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: {type: string}
+                  message: {type: string}
+    AttemptAudioPatch:
+      type: object
+      required: [audioGroupId, status]
+      properties:
+        audioGroupId: {type: string}
+        status: {$ref: '#/components/schemas/AudioPlaybackStatus'}
+      additionalProperties: false
+    AttemptPartIntroPatch:
+      type: object
+      required: [action, partNumber]
+      properties:
+        action: {type: string, const: confirm_part_intro}
+        partNumber: {$ref: '#/components/schemas/ToeicPartNumber'}
+        firstQuestionId: {type: string}
+      additionalProperties: false
+    AttemptProgressPatch:
+      type: object
+      properties:
+        answers:
+          type: object
+          additionalProperties: {type: string}
+        flaggedQuestionIds:
+          type: array
+          items: {type: string}
+        introducedParts:
+          type: array
+          items: {$ref: '#/components/schemas/ToeicPartNumber'}
+        currentPartNumber:
+          type: integer
+          enum: [2, 5, 4, 1, 6, 3, 7]
+        currentStage:
+          type: string
+          enum: [part_intro, questions]
+        currentQuestionId: {type: string}
+        listeningCompleted:
+          anyOf:
+          - {type: boolean}
+        listeningJustCompletedNotice:
+          anyOf:
+          - {type: boolean}
+      additionalProperties: false
+      minProperties: 1
+    AttemptStatus:
+      type: string
+      enum: [submitted, in_progress, expired]
+    AudioGroupState:
+      type: object
+      required: [audioGroupId, partNumber, audioUrl, status]
+      properties:
+        audioGroupId: {type: string}
+        partNumber: {$ref: '#/components/schemas/ToeicPartNumber'}
+        audioUrl: {type: string}
+        status: {$ref: '#/components/schemas/AudioPlaybackStatus'}
+        startedAt: {type: string}
+        completedAt: {type: string}
+    AudioPlaybackStatus:
+      type: string
+      enum: [LOCKED, NOT_PLAYED, PLAYING, COMPLETED]
+    PartPerformanceStat:
+      type: object
+      required:
+      - partNumber
+      - partTitle
+      - englishTitle
+      - section
+      - totalQuestions
+      - correctCount
+      - incorrectCount
+      - unansweredCount
+      - accuracyPercent
+      - evaluation
+      properties:
+        partNumber: {$ref: '#/components/schemas/ToeicPartNumber'}
+        partTitle: {type: string}
+        englishTitle: {type: string}
+        section: {$ref: '#/components/schemas/ToeicSectionType'}
+        totalQuestions: {type: number}
+        correctCount: {type: number}
+        incorrectCount: {type: number}
+        unansweredCount: {type: number}
+        accuracyPercent: {type: number}
+        evaluation:
+          type: string
+          enum: [Tốt, Khá, Cần cải thiện]
+    QuestionGroup:
+      type: object
+      required: [id, partNumber, questions, displayOrder]
+      properties:
+        id: {type: string}
+        partNumber: {$ref: '#/components/schemas/ToeicPartNumber'}
+        groupTitle: {type: string}
+        audioGroupId: {type: string}
+        passageText: {type: string}
+        passages:
+          type: array
+          items: {type: string}
+        audioUrl: {type: string}
+        audioDurationSeconds: {type: number}
+        imageUrl: {type: string}
+        imageAlt: {type: string}
+        stimulus:
+          type: array
+          items: {$ref: '#/components/schemas/TestContentBlock'}
+        questions:
+          type: array
+          items: {$ref: '#/components/schemas/TestQuestion'}
+        displayOrder: {type: number}
+    QuestionReviewDetail:
+      type: object
+      required: [questionId, questionNumber, partNumber, selectedOptionId, correctOptionId, isCorrect, isFlagged,
+        explanation]
+      properties:
+        questionId: {type: string}
+        questionNumber: {type: number}
+        partNumber: {$ref: '#/components/schemas/ToeicPartNumber'}
+        selectedOptionId:
+          anyOf:
+          - {type: 'null'}
+          - {type: string}
+        correctOptionId: {type: string}
+        isCorrect: {type: boolean}
+        isFlagged: {type: boolean}
+        explanation: {type: string}
+        transcript: {type: string}
+        translation: {type: string}
+    ScoreConversionPoint:
+      type: object
+      required: [minRatio, listeningScore, readingScore]
+      properties:
+        minRatio: {type: number}
+        listeningScore: {type: number}
+        readingScore: {type: number}
+    StartAttemptPayload:
+      type: object
+      required: [testId, testSlug, practiceMode, selectedParts, selectedDuration]
+      properties:
+        testId: {type: string}
+        testSlug: {type: string}
+        practiceMode: {$ref: '#/components/schemas/TestPracticeMode'}
+        selectedParts:
+          type: array
+          items: {$ref: '#/components/schemas/ToeicPartNumber'}
+          uniqueItems: true
+          minItems: 1
+        selectedDuration: {type: integer, minimum: 1}
+    Test:
+      type: object
+      required:
+      - id
+      - code
+      - title
+      - slug
+      - collectionGroup
+      - skillCategory
+      - description
+      - thumbnail
+      - difficulty
+      - testType
+      - duration
+      - totalQuestions
+      - standardTotalQuestions
+      - attemptsCount
+      - createdAt
+      - allowPartSelection
+      - availableDurationOptions
+      - status
+      - generalInstructions
+      - sampleCheckAudioUrl
+      - parts
+      properties:
+        id: {type: string}
+        code: {type: string}
+        title: {type: string}
+        slug: {type: string}
+        collectionGroup: {type: string}
+        skillCategory: {$ref: '#/components/schemas/TestSkillCategory'}
+        description: {type: string}
+        thumbnail: {type: string}
+        difficulty: {$ref: '#/components/schemas/TestDifficulty'}
+        testType: {$ref: '#/components/schemas/TestTypeLabel'}
+        duration: {type: number}
+        totalQuestions: {type: number}
+        standardTotalQuestions: {type: number}
+        attemptsCount: {type: number}
+        createdAt: {type: string}
+        allowPartSelection: {type: boolean}
+        availableDurationOptions:
+          type: array
+          items: {type: number}
+        status: {$ref: '#/components/schemas/TestPublicationStatus'}
+        generalInstructions:
+          type: array
+          items: {type: string}
+        sampleCheckAudioUrl: {type: string}
+        parts:
+          type: array
+          items: {$ref: '#/components/schemas/TestPart'}
+        scoreConversionTable:
+          type: array
+          items: {$ref: '#/components/schemas/ScoreConversionPoint'}
+    TestAttempt:
+      type: object
+      required:
+      - id
+      - testId
+      - testSlug
+      - testCode
+      - testTitle
+      - practiceMode
+      - selectedParts
+      - selectedDuration
+      - startedAt
+      - deadlineAt
+      - status
+      - answers
+      - flaggedQuestionIds
+      - audioStates
+      - introducedParts
+      - currentPartNumber
+      - currentStage
+      - listeningCompleted
+      properties:
+        id: {type: string}
+        studentId: {type: string}
+        testId: {type: string}
+        testSlug: {type: string}
+        testCode: {type: string}
+        testTitle: {type: string}
+        practiceMode: {$ref: '#/components/schemas/TestPracticeMode'}
+        selectedParts:
+          type: array
+          items: {$ref: '#/components/schemas/ToeicPartNumber'}
+        selectedDuration: {type: number}
+        startedAt: {type: string}
+        deadlineAt: {type: string}
+        timerPausedAt: {type: string}
+        submittedAt: {type: string}
+        status: {$ref: '#/components/schemas/AttemptStatus'}
+        answers:
+          type: object
+          additionalProperties: {type: string}
+        flaggedQuestionIds:
+          type: array
+          items: {type: string}
+        audioStates:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/AudioGroupState'}
+        introducedParts:
+          type: array
+          items: {$ref: '#/components/schemas/ToeicPartNumber'}
+        currentPartNumber: {$ref: '#/components/schemas/ToeicPartNumber'}
+        currentStage:
+          type: string
+          enum: [part_intro, questions]
+        currentQuestionId: {type: string}
+        listeningCompleted: {type: boolean}
+        listeningJustCompletedNotice:
+          anyOf:
+          - {type: boolean}
+    TestAttemptResult:
+      type: object
+      required:
+      - attemptId
+      - testId
+      - testSlug
+      - testCode
+      - testTitle
+      - practiceMode
+      - isFullTestScoreEligible
+      - selectedParts
+      - selectedDuration
+      - startedAt
+      - deadlineAt
+      - submittedAt
+      - actualDurationSeconds
+      - status
+      - totalQuestions
+      - answeredCount
+      - correctCount
+      - incorrectCount
+      - unansweredCount
+      - accuracyPercent
+      - listeningCorrect
+      - listeningTotal
+      - readingCorrect
+      - readingTotal
+      - convertedListeningScore
+      - convertedReadingScore
+      - convertedTotalScore
+      - partStats
+      - strongParts
+      - improvementParts
+      - reviews
+      properties:
+        attemptId: {type: string}
+        testId: {type: string}
+        testSlug: {type: string}
+        testCode: {type: string}
+        testTitle: {type: string}
+        practiceMode: {$ref: '#/components/schemas/TestPracticeMode'}
+        isFullTestScoreEligible: {type: boolean}
+        selectedParts:
+          type: array
+          items: {$ref: '#/components/schemas/ToeicPartNumber'}
+        selectedDuration: {type: number}
+        startedAt: {type: string}
+        deadlineAt: {type: string}
+        submittedAt: {type: string}
+        actualDurationSeconds: {type: number}
+        status:
+          type: string
+          enum: [submitted, expired]
+        totalQuestions: {type: number}
+        answeredCount: {type: number}
+        correctCount: {type: number}
+        incorrectCount: {type: number}
+        unansweredCount: {type: number}
+        accuracyPercent: {type: number}
+        listeningCorrect: {type: number}
+        listeningTotal: {type: number}
+        readingCorrect: {type: number}
+        readingTotal: {type: number}
+        convertedListeningScore:
+          anyOf:
+          - {type: 'null'}
+          - {type: number}
+        convertedReadingScore:
+          anyOf:
+          - {type: 'null'}
+          - {type: number}
+        convertedTotalScore:
+          anyOf:
+          - {type: 'null'}
+          - {type: number}
+        partStats:
+          type: array
+          items: {$ref: '#/components/schemas/PartPerformanceStat'}
+        strongParts:
+          type: array
+          items: {$ref: '#/components/schemas/ToeicPartNumber'}
+        improvementParts:
+          type: array
+          items: {$ref: '#/components/schemas/ToeicPartNumber'}
+        reviews:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/QuestionReviewDetail'}
+    TestContentBlock:
+      anyOf:
+      - type: object
+        required: [type, id, content]
+        properties:
+          type: {type: string, const: text}
+          id: {type: string}
+          content: {type: string}
+          variant:
+            type: string
+            enum: [instruction, passage, prompt, dialogue]
+      - type: object
+        required: [type, id, url]
+        properties:
+          type: {type: string, const: image}
+          id: {type: string}
+          url: {type: string}
+          alt: {type: string}
+          caption: {type: string}
+      - type: object
+        required: [type, id, url]
+        properties:
+          type: {type: string, const: audio}
+          id: {type: string}
+          url: {type: string}
+          title: {type: string}
+          durationSeconds: {type: number}
+    TestDifficulty:
+      type: string
+      enum: [Cơ bản (350+), Trung cấp (550+), Chuẩn ETS (700+), Nâng cao (850+)]
+    TestHistoryDetailPayload:
+      type: object
+      required: [attempt, result, test]
+      properties:
+        attempt: {$ref: '#/components/schemas/TestAttempt'}
+        result:
+          anyOf:
+          - {type: 'null'}
+          - {$ref: '#/components/schemas/TestAttemptResult'}
+        test:
+          anyOf:
+          - {type: 'null'}
+          - {$ref: '#/components/schemas/Test'}
+    TestHistoryRecord:
+      type: object
+      required: [attempt, result, attemptSequenceNumber]
+      properties:
+        attempt: {$ref: '#/components/schemas/TestAttempt'}
+        result:
+          anyOf:
+          - {type: 'null'}
+          - {$ref: '#/components/schemas/TestAttemptResult'}
+        attemptSequenceNumber: {type: number}
+    TestOnlineSubmitAttemptBody:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [submitted, expired]
+    TestOption:
+      type: object
+      required: [id, label]
+      properties:
+        id: {type: string}
+        label:
+          type: string
+          enum: [A, B, C, D]
+        text: {type: string}
+        imageUrl: {type: string}
+        content:
+          type: array
+          items: {$ref: '#/components/schemas/TestContentBlock'}
+    TestPart:
+      type: object
+      required:
+      - id
+      - partNumber
+      - section
+      - title
+      - englishTitle
+      - vietnameseTitle
+      - description
+      - instructions
+      - contentTypesLabel
+      - importantNotes
+      - questionCount
+      - standardToeicCount
+      - suggestedMinutes
+      - allowStandaloneSelection
+      - questionGroups
+      - displayOrder
+      properties:
+        id: {type: string}
+        partNumber: {$ref: '#/components/schemas/ToeicPartNumber'}
+        section: {$ref: '#/components/schemas/ToeicSectionType'}
+        title: {type: string}
+        englishTitle: {type: string}
+        vietnameseTitle: {type: string}
+        description: {type: string}
+        instructions:
+          type: array
+          items: {type: string}
+        contentTypesLabel: {type: string}
+        importantNotes:
+          type: array
+          items: {type: string}
+        introductionBlocks:
+          type: array
+          items: {$ref: '#/components/schemas/TestContentBlock'}
+        questionCount: {type: number}
+        standardToeicCount: {type: number}
+        suggestedMinutes: {type: number}
+        allowStandaloneSelection: {type: boolean}
+        questionGroups:
+          type: array
+          items: {$ref: '#/components/schemas/QuestionGroup'}
+        displayOrder: {type: number}
+    TestPracticeMode:
+      type: string
+      enum: [full, custom_parts]
+    TestPublicationStatus:
+      type: string
+      enum: [draft, published, hidden]
+    TestQuestion:
+      type: object
+      required: [id, questionNumber, partNumber, groupId, options, displayOrder]
+      properties:
+        id: {type: string}
+        questionNumber: {type: number}
+        partNumber: {$ref: '#/components/schemas/ToeicPartNumber'}
+        groupId: {type: string}
+        questionText: {type: string}
+        audioUrl: {type: string}
+        audioDurationSeconds: {type: number}
+        imageUrl: {type: string}
+        imageAlt: {type: string}
+        content:
+          type: array
+          items: {$ref: '#/components/schemas/TestContentBlock'}
+        options:
+          type: array
+          items: {$ref: '#/components/schemas/TestOption'}
+        displayOrder: {type: number}
+    TestSkillCategory:
+      type: string
+      enum: [listening_reading, speaking_writing]
+    TestTypeLabel:
+      type: string
+      enum: [Full Test 7 Parts, Mini Test, Luyện chuyên sâu]
+    ToeicPartNumber:
+      type: integer
+      enum: [2, 5, 4, 1, 6, 3, 7]
+    ToeicSectionType:
+      type: string
+      enum: [listening, reading]

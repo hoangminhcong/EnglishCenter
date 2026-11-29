@@ -61,6 +61,31 @@ export const registerStudentBodySchema = z
 
 export type RegisterStudentBody = z.infer<typeof registerStudentBodySchema>;
 
+const passwordText = z.string().min(1).max(128);
+const passwordFields = {
+  newPassword: passwordText.min(8).regex(/[A-Za-z]/).regex(/\d/),
+  confirmPassword: passwordText,
+};
+const passwordsMatch = (data: { newPassword: string; confirmPassword: string }) =>
+  data.newPassword === data.confirmPassword;
+const confirmError = { path: ['confirmPassword'], message: 'Mật khẩu xác nhận không khớp.' };
+
+export const changePasswordSchema = z.object({ currentPassword: passwordText, ...passwordFields })
+  .refine(passwordsMatch, confirmError);
+export const firstPasswordSchema = z.object({
+  challengeId: z.string().min(1).max(256), currentPassword: passwordText, ...passwordFields,
+}).refine(passwordsMatch, confirmError);
+export const resetPasswordSchema = z.object({
+  token: z.string().min(1).max(256), ...passwordFields,
+}).refine(passwordsMatch, confirmError);
+export const updateProfileSchema = z.strictObject({
+  phone: z.string().trim().min(1).max(30).regex(/^\+?[\d ()-]+$/).refine(value => /\d/.test(value)),
+});
+export type ChangePassword = z.infer<typeof changePasswordSchema>;
+export type FirstPassword = z.infer<typeof firstPasswordSchema>;
+export type ResetPassword = z.infer<typeof resetPasswordSchema>;
+export const forgotPasswordSchema = z.object({ email: z.string().trim().toLowerCase().max(255).pipe(z.email()) });
+
 export type AuthenticatedClientSessionDto = {
   user: {
     id: string;

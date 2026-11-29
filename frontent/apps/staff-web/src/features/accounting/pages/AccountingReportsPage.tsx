@@ -46,8 +46,8 @@ export function AccountingReportsPage() {
   })
 
   const { data: courses = [] } = useQuery({
-    queryKey: ['staff', 'courses'],
-    queryFn: () => coursesApi.listCourses(),
+    queryKey: ['staff', 'courses', 'lookup'],
+    queryFn: () => coursesApi.listLookup(),
   })
 
   const { data: branches = [] } = useQuery({

@@ -6,6 +6,7 @@ export type InsertSessionParams = {
   ipAddress?: string;
   userAgent?: string;
   expiresAt: Date;
+  type?: 'SESSION' | 'PASSWORD_CHALLENGE' | 'PASSWORD_RESET' | 'INVITE';
 };
 
 export type ActiveSessionRow = {
@@ -20,7 +21,7 @@ export async function insertSession(
 ): Promise<string> {
   const res = await db.query<{ id: string }>(
     `INSERT INTO auth_sessions (user_id, token_hash, token_type, ip_address, user_agent, expires_at)
-     VALUES ($1, $2, 'SESSION', $3, $4, $5)
+     VALUES ($1, $2, $6, $3, $4, $5)
      RETURNING id`,
     [
       params.userId,
@@ -28,6 +29,7 @@ export async function insertSession(
       params.ipAddress ?? null,
       params.userAgent ?? null,
       params.expiresAt,
+      params.type ?? 'SESSION',
     ],
   );
   const id = res.rows[0]?.id;
@@ -69,7 +71,30 @@ export async function revokeSessionByTokenHash(
   await db.query(
     `UPDATE auth_sessions
      SET revoked_at = now()
-     WHERE token_hash = $1 AND revoked_at IS NULL`,
+     WHERE token_hash = $1 AND token_type = 'SESSION' AND revoked_at IS NULL`,
     [tokenHash],
   );
+}
+
+type PasswordToken = 'PASSWORD_CHALLENGE' | 'PASSWORD_RESET' | 'INVITE';
+
+export async function passwordTokenOwner(hash: string, type: PasswordToken, db: DbClient = pool) {
+  const { rows } = await db.query<{user_id: string}>(
+    `SELECT user_id FROM auth_sessions WHERE token_hash = $1 AND token_type = $2
+     AND revoked_at IS NULL AND expires_at > now()`, [hash, type]);
+  return rows[0]?.user_id;
+}
+
+export async function consumePasswordToken(hash: string, type: PasswordToken, db: DbClient = pool) {
+  const result = await db.query(
+    `UPDATE auth_sessions SET revoked_at = now() WHERE token_hash = $1 AND token_type = $2
+     AND revoked_at IS NULL AND expires_at > clock_timestamp()`, [hash, type]);
+  return result.rowCount === 1;
+}
+
+export async function revokeCredentials(userId: string, keepSessionId: string | null, db: DbClient = pool) {
+  await db.query(
+    `UPDATE auth_sessions SET revoked_at = now()
+     WHERE user_id = $1 AND revoked_at IS NULL AND id IS DISTINCT FROM $2::uuid`,
+    [userId, keepSessionId]);
 }

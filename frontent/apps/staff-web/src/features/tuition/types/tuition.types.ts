@@ -32,6 +32,8 @@ export interface TuitionPolicyRecord {
   history: PolicyHistoryEntry[]
 }
 
+export type EffectiveTuitionPolicy = Omit<TuitionPolicyRecord, 'history' | 'updatedAt'>
+
 export interface UpsertTuitionPolicyInput {
   id?: string
   policyCode: string

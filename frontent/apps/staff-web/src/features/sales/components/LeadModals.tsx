@@ -15,8 +15,8 @@ import {
 } from '@english-center/contracts'
 import { Badge, Button, InputField, Modal, SelectField } from '@english-center/ui'
 import { formatDate } from '@english-center/utils'
-import type { ManagedBranchRecord } from '@/features/content/types/cms.types'
-import type { ManagedCourseRecord } from '@/features/courses/types/courses.types'
+import type { BranchOption } from '@/features/content/types/cms.types'
+import type { CourseLookup } from '@/features/courses/types/courses.types'
 import { salesApi } from '@/features/sales/services/salesApi'
 import {
   CONSULTATION_CHANNEL_LABELS,
@@ -47,8 +47,8 @@ export function CreateOrEditLeadModal({
   open: boolean
   actor: SalesActorContext
   initialLead?: SalesLeadDto | null
-  courses: readonly ManagedCourseRecord[]
-  branches: readonly ManagedBranchRecord[]
+  courses: readonly CourseLookup[]
+  branches: readonly BranchOption[]
   saleEmployees: readonly SaleEmployeeOption[]
   onClose: () => void
 }) {
@@ -594,7 +594,7 @@ export function LogConsultationModal({
 }: {
   open: boolean
   lead: SalesLeadDto | null
-  courses: readonly ManagedCourseRecord[]
+  courses: readonly CourseLookup[]
   classes: readonly CenterClassOfferingDto[]
   onClose: () => void
 }) {

@@ -5,6 +5,7 @@ import { StaffApiClientError, staffHttpClient } from '@/services/api/httpClient'
 import { mockDelay, readMockCollection, writeMockCollection } from '@/services/mock/mockStorage'
 import { createUniqueId } from '@/shared/utils/staffFormatters'
 import type {
+  EffectiveTuitionPolicy,
   TuitionPolicyRecord,
   TuitionPolicyStatus,
   UpsertTuitionPolicyInput,
@@ -146,6 +147,15 @@ function buildSeedPolicies(): TuitionPolicyRecord[] {
 }
 
 export const tuitionApi = {
+  async listEffective(): Promise<EffectiveTuitionPolicy[]> {
+    if (!USE_STAFF_MOCK_API) {
+      return staffHttpClient.get<EffectiveTuitionPolicy[]>(STAFF_API_ENDPOINTS.tuitionPolicies.lookup)
+    }
+    const today = getTodayIsoInVietnam()
+    const policies = await tuitionApi.listPolicies()
+    return policies.filter(p => p.status === 'active' && p.effectiveFrom <= today && (!p.effectiveTo || p.effectiveTo >= today))
+  },
+
   async listPolicies(): Promise<TuitionPolicyRecord[]> {
     if (!USE_STAFF_MOCK_API) {
       return staffHttpClient.get<TuitionPolicyRecord[]>(STAFF_API_ENDPOINTS.tuitionPolicies.list)

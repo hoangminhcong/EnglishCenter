@@ -16,6 +16,7 @@ import { StaffApiClientError, staffHttpClient } from '@/services/api/httpClient'
 import { mockDelay, readMockCollection, writeMockCollection } from '@/services/mock/mockStorage'
 import { createUniqueId } from '@/shared/utils/staffFormatters'
 import type {
+  BranchOption,
   ManagedAchievementRecord,
   ManagedBranchRecord,
   ManagedJobRecord,
@@ -420,6 +421,11 @@ export const cmsApi = {
     }
     writeMockCollection(CENTER_INFO_MOCK_KEY, saved)
     return saved
+  },
+
+  async listActiveBranches(): Promise<BranchOption[]> {
+    if (!USE_STAFF_MOCK_API) return staffHttpClient.get<BranchOption[]>(STAFF_API_ENDPOINTS.cms.publicBranches)
+    return (await this.listBranches()).filter((branch) => branch.isActive)
   },
 
   async listBranches(): Promise<ManagedBranchRecord[]> {

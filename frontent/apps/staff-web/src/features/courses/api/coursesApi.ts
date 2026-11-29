@@ -6,6 +6,7 @@ import { StaffApiClientError, staffHttpClient } from '@/services/api/httpClient'
 import { mockDelay, readMockCollection, writeMockCollection } from '@/services/mock/mockStorage'
 import { createUniqueId } from '@/shared/utils/staffFormatters'
 import type {
+  CourseLookup,
   ManagedCourseRecord,
   UpsertCourseInput,
 } from '@/features/courses/types/courses.types'
@@ -130,6 +131,14 @@ function buildSeedCourses(): ManagedCourseRecord[] {
 }
 
 export const coursesApi = {
+  async listLookup(): Promise<CourseLookup[]> {
+    if (!USE_STAFF_MOCK_API) {
+      return staffHttpClient.get<CourseLookup[]>(STAFF_API_ENDPOINTS.courses.lookup)
+    }
+    const courses = await coursesApi.listCourses()
+    return courses.filter(c => c.status === 'active' || c.status === 'paused')
+  },
+
   async listCourses(): Promise<ManagedCourseRecord[]> {
     if (!USE_STAFF_MOCK_API) {
       return staffHttpClient.get<ManagedCourseRecord[]>(STAFF_API_ENDPOINTS.courses.list)

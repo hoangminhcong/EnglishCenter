@@ -1,0 +1,942 @@
+openapi: 3.1.0
+info:
+  title: 'English Center — 14. Study Zone: biên soạn và tự luyện'
+  version: 1.1.0
+  description: |-
+    Hợp đồng triển khai rút từ nhánh HTTP của hai ứng dụng trong frontent/apps, kiểu TypeScript mà từng adapter đọc, và router Express trong backend/src. Tra theo tag, sau đó xem parameters, requestBody và responses của từng thao tác.
+
+    Base path /api/v1. Dữ liệu JSON dạng camelCase. Mã trạng thái nghiệp vụ phân biệt hoa thường theo từng schema. ID là chuỗi opaque trên HTTP. Trả tiền VND bằng số nguyên JSON, ngày nghiệp vụ YYYY-MM-DD theo Asia/Ho_Chi_Minh và thời điểm bằng ISO 8601 có múi giờ.
+
+    Phản hồi thành công có {success:true,data,message?}. Client bóc data đúng một lần. Danh sách khai báo array cần trả data là mảng, kể cả khi rỗng. Nhiều bảng lọc và phân trang trong trình duyệt. Endpoint trả bundle phải giữ nguyên các trường tổng hợp. Lệnh 204 có body rỗng.
+
+    x-backend-status phân biệt implemented (đã gắn router), partial (mới hỗ trợ học viên) và planned (cần xây). x-frontend trỏ tới nơi gọi trong repo. Hai GET ghi contract-only được giữ từ đặc tả cũ cho đồng bộ CMS. Mã HTTP và RBAC cho phần planned là hợp đồng đề xuất để triển khai.
+
+    Với nhân sự, áp dụng permission và scope theo phiên, gồm OWN, TEAM, BRANCH hoặc ALL. x-permissions-any liệt kê các quyền có thể mở thao tác. Các điều kiện theo trạng thái được ghi tại description. Xác thực lại dữ liệu tham chiếu, chủ sở hữu, danh tính người thao tác và giờ hệ thống tại server. Khi ID cùng xuất hiện ở URL và body, yêu cầu chúng khớp.
+servers:
+- {url: /api/v1, description: Cùng origin hoặc qua reverse proxy}
+- {url: 'http://127.0.0.1:3000/api/v1', description: Express local theo cấu hình mặc định}
+x-implementation-phase:
+  number: 14
+  dependsOn: [01-auth.yaml, 12-cms.yaml]
+  notes:
+  - Biên tập category/topic/exercise và API công khai tự luyện; không phụ thuộc quy trình thi TOEIC.
+  - Giữ answer key/lời giải ở server trước khi chấm; lọc bài chưa công bố, xác thực nội dung và media.
+  - 'Nghiệm thu: biên soạn → xuất bản → tải câu hỏi không có đáp án → submit → trả lời giải.'
+  sourceOfTruth: openapi.yaml (v1.1.0). File này là bản trích xuất; giữ nguyên hợp đồng từng operation.
+  commonRules: Đọc 00-IMPLEMENTATION-ORDER.md, AGENTS.md, tiến độ và code/schema/migration có liên quan. Không tái
+    tạo shared code; test theo contract/RBAC/scope.
+tags:
+- {name: StudyZone, description: Tự luyện công khai theo kỹ năng. Chỉ gửi lời giải sau khi server chấm bài.}
+- name: StaffLearning
+  description: Biên tập tài liệu, Study Zone và đề TOEIC. Các bản biên tập có đáp án chỉ dành cho nhân sự đủ quyền.
+    Các URL media xuất bản phải đọc được ngoài trình duyệt của người soạn.
+paths:
+  /public/study-zone/exercises/{exerciseId}:
+    parameters:
+    - in: path
+      name: exerciseId
+      required: true
+      schema: {type: string, minLength: 1}
+    get:
+      tags: [StudyZone]
+      summary: Tải câu hỏi và phương án của bài luyện
+      operationId: studyZoneGetExerciseById
+      description: Chỉ trả nội dung đã xuất bản và các phương án, theo displayOrder. Đáp án và lời giải chỉ xuất
+        hiện khi chấm bài.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/study-zone/api/studyZoneApi.ts:74 (getExerciseById)']
+      security: []
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    anyOf:
+                    - {type: 'null'}
+                    - {$ref: '#/components/schemas/StudyExercise'}
+                  message: {type: string}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/study-zone/exercises/{exerciseId}/submit:
+    parameters:
+    - in: path
+      name: exerciseId
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [StudyZone]
+      summary: Chấm bài luyện và trả lời giải theo từng câu
+      operationId: studyZoneSubmitExercise
+      description: So exerciseId trong body với path. Kiểm tra questionId và optionId thuộc bài. Chấm ở server và
+        trả reviews theo questionId, tổng số đúng/sai/bỏ trống, phần trăm và thang 10.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/study-zone/api/studyZoneApi.ts:96 (submitExercise)']
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubmitExercisePayload'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ExerciseAttemptResult'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/study-zone/topics:
+    get:
+      tags: [StudyZone]
+      summary: Liệt kê chủ đề, chủ đề con và bài luyện theo kỹ năng
+      operationId: studyZoneGetTopics
+      description: Lọc category và isPublished. Trả cả subTopics/exercises theo cấu trúc StudyTopic và thứ tự hiển
+        thị. Giao diện lấy chi tiết bài trực tiếp theo exerciseId.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/study-zone/api/studyZoneApi.ts:55 (getTopics)']
+      security: []
+      parameters:
+      - in: query
+        name: category
+        required: false
+        schema:
+          type: string
+          enum: [grammar, vocabulary, listening]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/StudyTopic'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/learning/study-zone/categories:
+    get:
+      tags: [StaffLearning]
+      summary: Tra danh mục kỹ năng Study Zone
+      operationId: staffLearningListSzCategories
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:602 (listSzCategories)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [study_zone.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/StudyZoneCategoryMeta'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/learning/study-zone/categories/{slug}:
+    parameters:
+    - in: path
+      name: slug
+      required: true
+      schema: {type: string, minLength: 1}
+    put:
+      tags: [StaffLearning]
+      summary: Sửa tên hiển thị và mô tả danh mục
+      operationId: staffLearningUpdateSzCategoryMeta
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:622 (updateSzCategoryMeta)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [study_zone.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffLearningUpdateSzCategoryMetaBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/StudyZoneCategoryMeta'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/learning/study-zone/exercises:
+    get:
+      tags: [StaffLearning]
+      summary: Liệt kê bài luyện cho người biên tập
+      operationId: staffLearningListSzExercises
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:701 (listSzExercises)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [study_zone.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/ManagedStudyExerciseRecord'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    post:
+      tags: [StaffLearning]
+      summary: Tạo bài luyện cùng bộ câu hỏi và đáp án
+      operationId: staffLearningSaveSzExerciseCreate
+      description: Mỗi câu có phương án, đáp án đúng thuộc danh sách phương án. Lưu answerKeys ở vùng biên tập/chấm.
+        Kiểm tra quyền study_zone.publish khi công bố.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:766 (saveSzExercise)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [study_zone.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffLearningSaveSzExerciseCreateBody'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedStudyExerciseRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/learning/study-zone/exercises/{id}:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    get:
+      tags: [StaffLearning]
+      summary: Mở bài luyện trong trình biên tập
+      operationId: staffLearningGetSzExerciseById
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:711 (getSzExerciseById)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [study_zone.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedStudyExerciseRecord'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    put:
+      tags: [StaffLearning]
+      summary: Cập nhật bài luyện cùng bộ câu hỏi và đáp án
+      operationId: staffLearningSaveSzExerciseUpdate
+      description: Mỗi câu có phương án, đáp án đúng thuộc danh sách phương án. Lưu answerKeys ở vùng biên tập/chấm.
+        Kiểm tra quyền study_zone.publish khi công bố.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:761 (saveSzExercise)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [study_zone.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffLearningSaveSzExerciseUpdateBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedStudyExerciseRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/learning/study-zone/topics:
+    get:
+      tags: [StaffLearning]
+      summary: Liệt kê chủ đề luyện tập
+      operationId: staffLearningListSzTopics
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:636 (listSzTopics)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [study_zone.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/ManagedStudyTopicRecord'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    post:
+      tags: [StaffLearning]
+      summary: Tạo chủ đề luyện tập
+      operationId: staffLearningUpsertSzTopicCreate
+      description: Khi thay đổi trạng thái xuất bản, kiểm tra thêm quyền study_zone.publish.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:667 (upsertSzTopic)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [study_zone.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffLearningUpsertSzTopicCreateBody'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedStudyTopicRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/learning/study-zone/topics/{id}:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    put:
+      tags: [StaffLearning]
+      summary: Cập nhật chủ đề luyện tập
+      operationId: staffLearningUpsertSzTopicUpdate
+      description: Khi thay đổi trạng thái xuất bản, kiểm tra thêm quyền study_zone.publish.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:662 (upsertSzTopic)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [study_zone.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffLearningUpsertSzTopicUpdateBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedStudyTopicRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ec_session_token
+      description: Tên cookie mặc định của Express, tùy chỉnh qua SESSION_COOKIE_NAME.
+    bearerAuth: {type: http, scheme: bearer, description: Token phiên do máy chủ cấp. Backend hiện dùng token ngẫu
+        nhiên dạng opaque.}
+    guestSession:
+      type: apiKey
+      in: cookie
+      name: ec_guest_session
+      description: Đề xuất cho luồng TOEIC ẩn danh. Cookie HttpOnly riêng từng trình duyệt, gắn với các lượt thuộc
+        khách đó.
+  responses:
+    BadRequestError:
+      description: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: BAD_REQUEST, message: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.}
+    UnauthorizedError:
+      description: Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: UNAUTHORIZED, message: 'Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.'}
+    ForbiddenError:
+      description: Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: FORBIDDEN, message: 'Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.'}
+    NotFoundError:
+      description: Không tìm thấy tài nguyên trong phạm vi được xem.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: NOT_FOUND, message: Không tìm thấy tài nguyên trong phạm vi được xem.}
+    ConflictError:
+      description: Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: CONFLICT, message: 'Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.'}
+    ValidationError:
+      description: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+              details:
+              - {field: email, message: Email chưa đúng định dạng.}
+    InternalServerError:
+      description: Máy chủ không hoàn thành được yêu cầu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: INTERNAL_SERVER_ERROR, message: Máy chủ không hoàn thành được yêu cầu.}
+  schemas:
+    ApiErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success: {type: boolean, const: false}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+              - BAD_REQUEST
+              - UNAUTHORIZED
+              - FORBIDDEN
+              - NOT_FOUND
+              - CONFLICT
+              - VALIDATION_ERROR
+              - TOO_MANY_REQUESTS
+              - INTERNAL_SERVER_ERROR
+            message: {type: string}
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: {type: string}
+                  message: {type: string}
+    ExerciseAttemptResult:
+      type: object
+      required:
+      - attemptId
+      - exerciseId
+      - submittedAt
+      - totalQuestions
+      - answeredCount
+      - unansweredCount
+      - correctCount
+      - incorrectCount
+      - scoreTen
+      - accuracyPercent
+      - durationSeconds
+      - reviews
+      properties:
+        attemptId: {type: string}
+        exerciseId: {type: string}
+        submittedAt: {type: string}
+        totalQuestions: {type: number}
+        answeredCount: {type: number}
+        unansweredCount: {type: number}
+        correctCount: {type: number}
+        incorrectCount: {type: number}
+        scoreTen: {type: number}
+        accuracyPercent: {type: number}
+        durationSeconds: {type: number}
+        reviews:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/QuestionReviewItem'}
+    ExerciseSummaryItem:
+      type: object
+      required: [id, title, subtitle, questionCount, level]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        subtitle: {type: string}
+        questionCount: {type: number}
+        durationMinutes: {type: number}
+        level: {$ref: '#/components/schemas/StudyLevel'}
+    LearningContentStatus:
+      type: string
+      enum: [draft, published, hidden, archived]
+    LockedStudyZoneCategorySlug:
+      type: string
+      enum: [grammar, vocabulary, listening]
+    ManagedStudyExerciseRecord:
+      type: object
+      required:
+      - id
+      - code
+      - slug
+      - category
+      - topicId
+      - topicTitle
+      - title
+      - subtitle
+      - level
+      - durationMinutes
+      - instructions
+      - status
+      - questions
+      - answerKeys
+      - updatedAt
+      properties:
+        id: {type: string}
+        code: {type: string}
+        slug: {type: string}
+        category: {$ref: '#/components/schemas/LockedStudyZoneCategorySlug'}
+        topicId: {type: string}
+        topicSlug: {type: string}
+        topicTitle: {type: string}
+        title: {type: string}
+        subtitle: {type: string}
+        description: {type: string}
+        level:
+          type: string
+          enum: [Cơ bản (350+), Trung cấp (450–600+), Nâng cao (700+), Chuyên sâu (800+)]
+        durationMinutes: {type: number}
+        instructions: {type: string}
+        status: {$ref: '#/components/schemas/LearningContentStatus'}
+        questions:
+          type: array
+          items: {$ref: '#/components/schemas/StudyQuestionPublicItem'}
+        answerKeys:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/StudyQuestionAnswerKeyItem'}
+        updatedAt: {type: string}
+    ManagedStudyTopicRecord:
+      type: object
+      required: [id, slug, category, title, shortDescription, level, orderNumber, isPublished]
+      properties:
+        id: {type: string}
+        slug: {type: string}
+        category: {$ref: '#/components/schemas/LockedStudyZoneCategorySlug'}
+        title: {type: string}
+        shortDescription: {type: string}
+        level:
+          type: string
+          enum: [Cơ bản (350+), Trung cấp (450–600+), Nâng cao (700+), Chuyên sâu (800+)]
+        orderNumber: {type: number}
+        isPublished: {type: boolean}
+    Question:
+      type: object
+      required: [id, questionType, options, displayOrder]
+      properties:
+        id: {type: string}
+        questionText: {type: string}
+        audioUrl: {type: string}
+        audioDurationSeconds: {type: number}
+        imageUrl: {type: string}
+        imageAlt: {type: string}
+        content:
+          type: array
+          items: {$ref: '#/components/schemas/QuestionContentBlock'}
+        questionType: {type: string, const: single_choice}
+        options:
+          type: array
+          items: {$ref: '#/components/schemas/QuestionOption'}
+        difficulty: {type: string}
+        displayOrder: {type: number}
+    QuestionContentBlock:
+      anyOf:
+      - type: object
+        required: [type, id, content]
+        properties:
+          type: {type: string, const: text}
+          id: {type: string}
+          content: {type: string}
+          variant:
+            type: string
+            enum: [instruction, passage, prompt]
+      - type: object
+        required: [type, id, url]
+        properties:
+          type: {type: string, const: image}
+          id: {type: string}
+          url: {type: string}
+          alt: {type: string}
+          caption: {type: string}
+      - type: object
+        required: [type, id, url]
+        properties:
+          type: {type: string, const: audio}
+          id: {type: string}
+          url: {type: string}
+          title: {type: string}
+          durationSeconds: {type: number}
+    QuestionOption:
+      type: object
+      required: [id, label]
+      properties:
+        id: {type: string}
+        label: {type: string}
+        text: {type: string}
+        imageUrl: {type: string}
+        audioUrl: {type: string}
+        content:
+          type: array
+          items: {$ref: '#/components/schemas/QuestionContentBlock'}
+    QuestionReviewItem:
+      type: object
+      required: [questionId, selectedOptionId, correctOptionId, isCorrect, explanation]
+      properties:
+        questionId: {type: string}
+        selectedOptionId:
+          anyOf:
+          - {type: 'null'}
+          - {type: string}
+        correctOptionId: {type: string}
+        isCorrect: {type: boolean}
+        explanation: {type: string}
+        audioTranscript: {type: string}
+        audioTranslation: {type: string}
+    StaffLearningSaveSzExerciseCreateBody:
+      type: object
+      required:
+      - code
+      - slug
+      - title
+      - category
+      - status
+      - level
+      - topicId
+      - topicTitle
+      - subtitle
+      - durationMinutes
+      - instructions
+      - questions
+      - answerKeys
+      properties:
+        code: {type: string}
+        slug: {type: string}
+        title: {type: string}
+        description: {type: string}
+        category: {$ref: '#/components/schemas/LockedStudyZoneCategorySlug'}
+        status: {$ref: '#/components/schemas/LearningContentStatus'}
+        level:
+          type: string
+          enum: [Cơ bản (350+), Trung cấp (450–600+), Nâng cao (700+), Chuyên sâu (800+)]
+        topicId: {type: string}
+        topicSlug: {type: string}
+        topicTitle: {type: string}
+        subtitle: {type: string}
+        durationMinutes: {type: number}
+        instructions: {type: string}
+        questions:
+          type: array
+          items: {$ref: '#/components/schemas/StudyQuestionPublicItem'}
+        answerKeys:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/StudyQuestionAnswerKeyItem'}
+        id: {type: string}
+    StaffLearningSaveSzExerciseUpdateBody:
+      type: object
+      required:
+      - code
+      - slug
+      - title
+      - category
+      - status
+      - level
+      - topicId
+      - topicTitle
+      - subtitle
+      - durationMinutes
+      - instructions
+      - questions
+      - answerKeys
+      properties:
+        code: {type: string}
+        slug: {type: string}
+        title: {type: string}
+        description: {type: string}
+        category: {$ref: '#/components/schemas/LockedStudyZoneCategorySlug'}
+        status: {$ref: '#/components/schemas/LearningContentStatus'}
+        level:
+          type: string
+          enum: [Cơ bản (350+), Trung cấp (450–600+), Nâng cao (700+), Chuyên sâu (800+)]
+        topicId: {type: string}
+        topicSlug: {type: string}
+        topicTitle: {type: string}
+        subtitle: {type: string}
+        durationMinutes: {type: number}
+        instructions: {type: string}
+        questions:
+          type: array
+          items: {$ref: '#/components/schemas/StudyQuestionPublicItem'}
+        answerKeys:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/StudyQuestionAnswerKeyItem'}
+        id: {type: string}
+    StaffLearningUpdateSzCategoryMetaBody:
+      type: object
+      required: [name, isActive, description]
+      properties:
+        name: {type: string}
+        isActive: {type: boolean}
+        description: {type: string}
+    StaffLearningUpsertSzTopicCreateBody:
+      type: object
+      required: [title, slug, category, shortDescription, level, orderNumber, isPublished]
+      properties:
+        title: {type: string}
+        slug: {type: string}
+        category: {$ref: '#/components/schemas/LockedStudyZoneCategorySlug'}
+        shortDescription: {type: string}
+        level:
+          type: string
+          enum: [Cơ bản (350+), Trung cấp (450–600+), Nâng cao (700+), Chuyên sâu (800+)]
+        orderNumber: {type: number}
+        isPublished: {type: boolean}
+        id: {type: string}
+    StaffLearningUpsertSzTopicUpdateBody:
+      type: object
+      required: [title, slug, category, shortDescription, level, orderNumber, isPublished]
+      properties:
+        title: {type: string}
+        slug: {type: string}
+        category: {$ref: '#/components/schemas/LockedStudyZoneCategorySlug'}
+        shortDescription: {type: string}
+        level:
+          type: string
+          enum: [Cơ bản (350+), Trung cấp (450–600+), Nâng cao (700+), Chuyên sâu (800+)]
+        orderNumber: {type: number}
+        isPublished: {type: boolean}
+        id: {type: string}
+    StudyExercise:
+      type: object
+      required: [id, topicSlug, category, title, subtitle, description, level, instructions, questions, displayOrder]
+      properties:
+        id: {type: string}
+        topicSlug: {type: string}
+        category: {$ref: '#/components/schemas/StudyZoneCategory'}
+        title: {type: string}
+        subtitle: {type: string}
+        description: {type: string}
+        level: {$ref: '#/components/schemas/StudyLevel'}
+        durationMinutes: {type: number}
+        instructions: {type: string}
+        questions:
+          type: array
+          items: {$ref: '#/components/schemas/Question'}
+        displayOrder: {type: number}
+    StudyLevel:
+      type: string
+      enum: [Cơ bản (350+), Trung cấp (450–600+), Nâng cao (700+), Chuyên sâu (800+)]
+    StudyOptionItem:
+      type: object
+      required: [id, label, text]
+      properties:
+        id: {type: string}
+        label:
+          type: string
+          enum: [A, B, C, D]
+        text: {type: string}
+    StudyQuestionAnswerKeyItem:
+      type: object
+      required: [questionId, correctOptionId, explanation]
+      properties:
+        questionId: {type: string}
+        correctOptionId: {type: string}
+        explanation: {type: string}
+        audioTranscript: {type: string}
+        audioTranslation: {type: string}
+    StudyQuestionPublicItem:
+      type: object
+      required: [id, displayOrder, questionText, imageUrl, audioUrl, options]
+      properties:
+        id: {type: string}
+        displayOrder: {type: number}
+        questionText: {type: string}
+        imageUrl: {type: string}
+        audioUrl: {type: string}
+        audioDurationSeconds: {type: number}
+        options:
+          type: array
+          items: {$ref: '#/components/schemas/StudyOptionItem'}
+    StudySubTopicItem:
+      type: object
+      required: [id, title, exercises]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        exercises:
+          type: array
+          items: {$ref: '#/components/schemas/ExerciseSummaryItem'}
+    StudyTopic:
+      type: object
+      required: [id, slug, category, orderNumber, title, shortDescription, thumbnail, level, isPublished, exercises]
+      properties:
+        id: {type: string}
+        slug: {type: string}
+        category: {$ref: '#/components/schemas/StudyZoneCategory'}
+        orderNumber: {type: number}
+        title: {type: string}
+        shortDescription: {type: string}
+        thumbnail: {type: string}
+        level: {$ref: '#/components/schemas/StudyLevel'}
+        lessonsCount: {type: number}
+        wordsCount: {type: number}
+        durationLabel: {type: string}
+        listeningType: {type: string}
+        isPublished: {type: boolean}
+        exercises:
+          type: array
+          items: {$ref: '#/components/schemas/ExerciseSummaryItem'}
+        subTopics:
+          type: array
+          items: {$ref: '#/components/schemas/StudySubTopicItem'}
+    StudyZoneCategory:
+      type: string
+      enum: [grammar, vocabulary, listening]
+    StudyZoneCategoryMeta:
+      type: object
+      required: [slug, clientRoute, name, description, displayOrder, isActive]
+      properties:
+        slug: {$ref: '#/components/schemas/LockedStudyZoneCategorySlug'}
+        clientRoute: {type: string}
+        name: {type: string}
+        description: {type: string}
+        displayOrder: {type: number}
+        isActive: {type: boolean}
+        topicsCount: {type: number}
+        exercisesCount: {type: number}
+    SubmitExercisePayload:
+      type: object
+      required: [exerciseId, answers, durationSeconds]
+      properties:
+        exerciseId: {type: string}
+        answers:
+          type: object
+          additionalProperties: {type: string}
+        durationSeconds: {type: number}

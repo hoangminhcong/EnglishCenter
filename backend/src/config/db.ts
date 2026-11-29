@@ -1,6 +1,5 @@
-import pg from '../../node_modules/@types/pg/index.js';
-import type { Pool as PgPool, PoolClient as PgPoolClient, PoolConfig } from '../../node_modules/@types/pg/index.js';
-import { databaseUrl } from './env.js';
+import pg, { type Pool as PgPool, type PoolClient as PgPoolClient, type PoolConfig } from 'pg';
+import { databaseUrl } from './env.ts';
 
 export type DbPool = PgPool;
 export type DbClient = PgPool | PgPoolClient;
@@ -33,6 +32,25 @@ function createPoolConfig(connectionString: string): PoolConfig {
 }
 
 export const pool: PgPool = new pg.Pool(createPoolConfig(databaseUrl));
+
+export async function inTransaction<T>(
+  work: (client: PgPoolClient) => Promise<T>,
+  db: DbClient = pool,
+): Promise<T> {
+  if ('release' in db) return work(db);
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
 
 export function requireDatabaseUrl(): string {
   if (!databaseUrl) {

@@ -78,6 +78,11 @@ export function generateOpaqueToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
+export function meetsStaffPasswordPolicy(value: string): boolean {
+  return value.length >= 8 && value.length <= 128 && /[a-zA-Z]/.test(value) &&
+    /\p{Lu}/u.test(value) && /\p{Ll}/u.test(value) && /\d/.test(value) && /[^\p{L}\p{N}\s]/u.test(value);
+}
+
 export function hashToken(rawToken: string): string {
   return createHash('sha256').update(rawToken).digest('hex');
 }

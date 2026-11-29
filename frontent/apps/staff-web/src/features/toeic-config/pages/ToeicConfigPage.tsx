@@ -161,6 +161,7 @@ export function ToeicConfigPage() {
     mutationFn: (id: string) => toeicConfigApi.activateScaleVersion(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['staff', 'toeic-scales'] })
+      void queryClient.invalidateQueries({ queryKey: ['staff', 'toeic-lookup'] })
       setActivateTarget(null)
       notify({
         tone: 'success',
@@ -220,6 +221,8 @@ export function ToeicConfigPage() {
     mutationFn: () => toeicConfigApi.upsertMilestone(msForm),
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['staff', 'toeic-milestones'] })
+      void queryClient.invalidateQueries({ queryKey: ['staff', 'toeic-lookup'] })
+      void queryClient.invalidateQueries({ queryKey: ['staff', 'courses'] })
       setMsModalOpen(false)
       notify({
         tone: 'success',

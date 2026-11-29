@@ -15,6 +15,7 @@ export const STAFF_API_ENDPOINTS = {
     unlock: (id: string) => `/staff/users/${id}/unlock`,
     passwordReset: (id: string) => `/staff/users/${id}/password-reset`,
     auditLogs: '/staff/users/audit-logs',
+    lookup: (kind: 'sales' | 'teachers') => `/staff/users/lookup/${kind}`,
   },
   rbac: {
     roles: '/staff/roles',
@@ -24,11 +25,13 @@ export const STAFF_API_ENDPOINTS = {
   },
   courses: {
     list: '/staff/courses',
+    lookup: '/staff/courses/lookup',
     detail: (id: string) => `/staff/courses/${id}`,
     status: (id: string) => `/staff/courses/${id}/status`,
   },
   tuitionPolicies: {
     list: '/staff/tuition-policies',
+    lookup: '/staff/tuition-policies/lookup',
     detail: (id: string) => `/staff/tuition-policies/${id}`,
     status: (id: string) => `/staff/tuition-policies/${id}/status`,
   },
@@ -38,6 +41,7 @@ export const STAFF_API_ENDPOINTS = {
     publicSchedules: '/staff/training/public-schedules',
   },
   cms: {
+    publicBranches: '/public/branches',
     centerInfo: '/staff/cms/center-info',
     branches: '/staff/cms/branches',
     branchDetail: (id: string) => `/staff/cms/branches/${id}`,
@@ -66,6 +70,7 @@ export const STAFF_API_ENDPOINTS = {
     testClone: (id: string) => `/staff/learning/tests/${id}/clone`,
   },
   toeicConfig: {
+    lookup: '/staff/config/toeic/lookup',
     scales: '/staff/config/toeic/scales',
     scaleActivate: (id: string) => `/staff/config/toeic/scales/${id}/activate`,
     conversions: '/staff/config/toeic/conversions',

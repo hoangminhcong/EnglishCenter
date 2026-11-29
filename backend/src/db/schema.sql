@@ -1,7 +1,7 @@
 -- =============================================================================
 -- LIVE DATABASE SCHEMA (Single Source of Truth)
--- Đồng bộ 100% với: src/db/migrations/001..005
--- Tổng cộng: 64 bảng nghiệp vụ & kiểm toán phủ kín toàn hệ thống English Center
+-- Đồng bộ 100% với: src/db/migrations/001..007
+-- Tổng cộng: 65 bảng nghiệp vụ & kiểm toán phủ kín toàn hệ thống English Center
 -- =============================================================================
 
 -- =============================================================================
@@ -1773,3 +1773,148 @@ CREATE INDEX idx_test_results_version ON test_results (test_version_id, submitte
 CREATE TRIGGER trg_test_results_updated_at
 BEFORE UPDATE ON test_results
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Staff profile types accepted by each department in the shared staff-web catalog.
+ALTER TABLE departments ADD COLUMN profile_types TEXT[] NOT NULL DEFAULT ARRAY['EMPLOYEE']::text[]
+  CHECK (cardinality(profile_types) > 0 AND profile_types <@ ARRAY['EMPLOYEE', 'TEACHER']::text[]);
+
+INSERT INTO departments (code, name) VALUES
+  ('dept-board', 'Ban Giám đốc & Quản trị Hệ thống'),
+  ('dept-sales', 'Phòng Tư vấn Tuyển sinh'),
+  ('dept-accounting', 'Phòng Kế toán – Học phí'),
+  ('dept-academic', 'Phòng Giáo vụ Đào tạo'),
+  ('dept-hr-academic', 'Phòng Nhân sự – Giáo vụ'),
+  ('dept-hr', 'Phòng Hành chính – Nhân sự'),
+  ('dept-teaching', 'Tổ Chuyên môn TOEIC')
+ON CONFLICT (code) DO NOTHING;
+
+UPDATE departments SET profile_types = ARRAY['EMPLOYEE', 'TEACHER'] WHERE code = 'dept-teaching';
+
+-- History amounts and actor names are snapshots at the time of each change.
+CREATE TABLE tuition_policy_history (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  policy_id UUID NOT NULL REFERENCES tuition_policies(id) ON DELETE RESTRICT,
+  version_number INTEGER NOT NULL CHECK (version_number > 0),
+  changed_by_user_id UUID REFERENCES user_accounts(id) ON DELETE RESTRICT,
+  changed_by_name VARCHAR(150) NOT NULL,
+  note TEXT NOT NULL,
+  listed_tuition_vnd BIGINT NOT NULL CHECK (listed_tuition_vnd >= 0),
+  net_tuition_vnd BIGINT NOT NULL CHECK (net_tuition_vnd >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (policy_id, version_number)
+);
+
+INSERT INTO tuition_policy_history (policy_id, version_number, changed_by_name, note,
+  listed_tuition_vnd, net_tuition_vnd, created_at, updated_at)
+SELECT id, 1, 'Hệ thống', 'Ghi nhận chính sách hiện có khi bổ sung lịch sử.',
+  listed_tuition_vnd, net_tuition_vnd, updated_at, updated_at FROM tuition_policies;
+
+-- TOEIC configuration: keep scale IDs already referenced by tests and results.
+ALTER TABLE score_scale_versions
+  ADD COLUMN listening_min INTEGER NOT NULL DEFAULT 5,
+  ADD COLUMN listening_max INTEGER NOT NULL DEFAULT 495,
+  ADD COLUMN reading_min INTEGER NOT NULL DEFAULT 5,
+  ADD COLUMN reading_max INTEGER NOT NULL DEFAULT 495,
+  ADD COLUMN total_min INTEGER NOT NULL DEFAULT 10,
+  ADD COLUMN total_max INTEGER NOT NULL DEFAULT 990,
+  ADD COLUMN speaking_min INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN speaking_max INTEGER NOT NULL DEFAULT 200,
+  ADD COLUMN writing_min INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN writing_max INTEGER NOT NULL DEFAULT 200,
+  ADD COLUMN effective_from DATE,
+  ADD COLUMN effective_to DATE,
+  ADD COLUMN verified_source TEXT NOT NULL DEFAULT '',
+  ADD CONSTRAINT chk_scale_bounds CHECK (
+    listening_min BETWEEN 0 AND listening_max AND reading_min BETWEEN 0 AND reading_max
+    AND total_min BETWEEN 0 AND total_max AND speaking_min BETWEEN 0 AND speaking_max
+    AND writing_min BETWEEN 0 AND writing_max),
+  ADD CONSTRAINT chk_scale_dates CHECK (effective_to IS NULL OR effective_to >= effective_from);
+
+ALTER TABLE toeic_milestones
+  ADD COLUMN version_number INTEGER NOT NULL DEFAULT 1 CHECK (version_number > 0),
+  ADD COLUMN description TEXT NOT NULL DEFAULT '',
+  ADD COLUMN applicability_scope VARCHAR(32) NOT NULL DEFAULT 'NEW_ENROLLMENTS_ONLY'
+    CHECK (applicability_scope IN ('NEW_COURSES_ONLY','NEW_ENROLLMENTS_ONLY'));
+
+CREATE TABLE toeic_conversion_versions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  version_code VARCHAR(64) NOT NULL UNIQUE,
+  title VARCHAR(200) NOT NULL,
+  scale_version_id UUID NOT NULL REFERENCES score_scale_versions(id) ON DELETE RESTRICT,
+  verified_source TEXT NOT NULL CHECK (length(trim(verified_source)) > 0),
+  effective_from DATE NOT NULL,
+  conversion_rows JSONB NOT NULL CHECK (jsonb_typeof(conversion_rows) = 'array' AND jsonb_array_length(conversion_rows) > 0),
+  status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','ACTIVE','ARCHIVED')),
+  created_by_user_id UUID REFERENCES user_accounts(id) ON DELETE RESTRICT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX idx_toeic_conversion_single_active ON toeic_conversion_versions (status) WHERE status='ACTIVE';
+
+CREATE TRIGGER trg_toeic_conversion_versions_updated_at
+BEFORE UPDATE ON toeic_conversion_versions
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- A published test can pin its conversion even after another version is activated.
+ALTER TABLE test_versions ADD COLUMN conversion_version_id UUID
+  REFERENCES toeic_conversion_versions(id) ON DELETE RESTRICT;
+
+-- The current definition stays in toeic_milestones. Edits retain the previous revision.
+CREATE TABLE toeic_milestone_history (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  milestone_id UUID NOT NULL REFERENCES toeic_milestones(id) ON DELETE RESTRICT,
+  version_number INTEGER NOT NULL CHECK (version_number > 0),
+  definition JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (milestone_id, version_number)
+);
+
+CREATE INDEX idx_course_catalogs_milestone ON course_catalogs (milestone_id) WHERE deleted_at IS NULL;
+
+-- Keep the original public inquiry alongside its normalized CRM fields.
+ALTER TABLE leads ADD COLUMN intake_details JSONB;
+
+CREATE FUNCTION crm_phone(value text) RETURNS text
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT regexp_replace(regexp_replace(value, '[[:space:]().-]', '', 'g'), '^[+]?84([0-9]{9})$', '0\1')
+$$;
+CREATE INDEX idx_leads_normalized_phone ON leads (crm_phone(phone)) WHERE is_active AND deleted_at IS NULL;
+CREATE INDEX idx_leads_normalized_email ON leads (lower(trim(email))) WHERE is_active AND deleted_at IS NULL;
+
+CREATE FUNCTION crm_status(value text) RETURNS text
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT replace(initcap(replace(value, '_', ' ')), ' ', '')
+$$;
+
+CREATE SEQUENCE sales_registration_number;
+SELECT setval('sales_registration_number', COALESCE(MAX(substring(registration_code from '^REG-[0-9]{4}-([0-9]+)$')::bigint), 0) + 1, false)
+FROM course_registrations;
+
+CREATE VIEW sales_lead_records AS
+SELECT l.id, l.assigned_sale_id AS owner_id, e.department_id, l.preferred_branch_id AS branch_id,
+  l.updated_at, l.phone, l.email, jsonb_strip_nulls(jsonb_build_object(
+    'id',l.id,'fullName',l.full_name,'phone',l.phone,'email',l.email,'facebookUrl',l.facebook_url,
+    'schoolOrWork',l.school_or_work,'learningNeed',l.learning_need,'currentLevelNote',l.current_level_note,
+    'targetGoalNote',l.target_goal_note,'preferredContactTime',l.preferred_contact_time,'interestedCourseIds',l.interested_course_ids,
+    'preferredBranchId',b.code,'interestedClassId',l.interested_class_id,'source',lower(replace(l.source,'_','-')),
+    'consentSummary',l.consent_summary,'assignedSaleId',COALESCE(l.assigned_sale_id::text,''),'status',crm_status(l.status),
+    'createdAt',l.created_at,'updatedAt',l.updated_at)) AS data
+FROM leads l LEFT JOIN branches b ON b.id=l.preferred_branch_id LEFT JOIN employee_profiles e ON e.user_id=l.assigned_sale_id
+WHERE l.is_active AND l.deleted_at IS NULL;
+
+CREATE VIEW sales_registration_records AS
+SELECT r.id,r.lead_id,r.sale_id AS owner_id,e.department_id,r.branch_id,r.updated_at,
+  jsonb_strip_nulls(jsonb_build_object('id',r.id,'leadId',r.lead_id,'registrationCode',r.registration_code,
+    'courseId',r.course_id,'branchId',b.code,'classId',r.class_id,'saleId',r.sale_id,'scoreGoal',r.score_goal,
+    'commitment',r.commitment,'estimatedTuition',r.estimated_tuition,'status',crm_status(r.status),'reviewerNote',r.reviewer_note,
+    'createdAt',r.created_at,'updatedAt',r.updated_at,'submittedAt',r.submitted_at,
+    'snapshot',jsonb_build_object('capturedAt',s.captured_at,'courseCode',s.course_code,'courseName',s.course_name,
+      'targetOutcomeLabel',s.target_outcome_label,'branchName',s.branch_name,'classCode',s.class_code,'className',s.class_name,
+      'classScheduleSummary',s.class_schedule_summary,'classStartDate',s.class_start_date,'listedTuitionVnd',s.listed_tuition_vnd,
+      'policyCode',s.policy_code,'discountProgramName',s.discount_program_name,'discountAmountVnd',s.discount_amount_vnd,
+      'netEstimatedTuitionVnd',s.net_estimated_tuition_vnd,'scaleVersionCode',s.scale_version_code))) AS data
+FROM course_registrations r JOIN branches b ON b.id=r.branch_id LEFT JOIN employee_profiles e ON e.user_id=r.sale_id
+LEFT JOIN registration_snapshots s ON s.registration_id=r.id WHERE r.is_active AND r.deleted_at IS NULL;

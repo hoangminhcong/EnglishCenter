@@ -1,4 +1,5 @@
 import type { AccountStatus, AccountType, RoleCode } from '../constants/roles.ts';
+import type { StaffSession } from '../../modules/user/user.service.ts';
 
 export type AuthenticatedContext = {
   sessionId: string;
@@ -12,6 +13,7 @@ export type AuthenticatedContext = {
   accountType: AccountType;
   status: AccountStatus;
   role: RoleCode;
+  staffSession?: StaffSession;
   createdAt: string;
   lastLoginAt: string | null;
 };

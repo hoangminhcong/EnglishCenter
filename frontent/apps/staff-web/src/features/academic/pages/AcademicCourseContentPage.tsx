@@ -47,7 +47,7 @@ export function AcademicCourseContentPage() {
   const [selectedSyllabusId, setSelectedSyllabusId] = useState<string | null>(null)
 
   const [versionModalOpen, setVersionModalOpen] = useState(false)
-  const [newCourseId, setNewCourseId] = useState('submarine-toeic')
+  const [newCourseId, setNewCourseId] = useState('')
   const [newVersionCode, setNewVersionCode] = useState('')
   const [newEffectiveFrom, setNewEffectiveFrom] = useState(todayYmdVn)
   const [newSummaryNote, setNewSummaryNote] = useState('')
@@ -73,8 +73,8 @@ export function AcademicCourseContentPage() {
   })
 
   const { data: courses = [] } = useQuery({
-    queryKey: ['staff', 'courses'],
-    queryFn: () => coursesApi.listCourses(),
+    queryKey: ['staff', 'courses', 'lookup'],
+    queryFn: () => coursesApi.listLookup(),
   })
 
   const filteredSyllabi = useMemo(() => {
@@ -218,7 +218,10 @@ export function AcademicCourseContentPage() {
         description="Quản lý cấu trúc buổi học, chủ đề, mục tiêu đầu ra và tài liệu giảng dạy theo phiên bản."
         actions={
           <ActionGuard permission="course-content.update">
-            <Button size="sm" onClick={() => setVersionModalOpen(true)}>
+            <Button size="sm" disabled={!courses.length} onClick={() => {
+              setNewCourseId(activeSyllabus?.courseId ?? courses[0]!.id)
+              setVersionModalOpen(true)
+            }}>
               <CopyPlus className="h-4 w-4" />
               <span>Tạo phiên bản giáo trình mới</span>
             </Button>

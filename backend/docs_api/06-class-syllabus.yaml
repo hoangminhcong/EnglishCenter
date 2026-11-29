@@ -1,0 +1,865 @@
+openapi: 3.1.0
+info:
+  title: English Center — 06. Lớp mở, lịch khai giảng và giáo trình
+  version: 1.1.0
+  description: |-
+    Hợp đồng triển khai rút từ nhánh HTTP của hai ứng dụng trong frontent/apps, kiểu TypeScript mà từng adapter đọc, và router Express trong backend/src. Tra theo tag, sau đó xem parameters, requestBody và responses của từng thao tác.
+
+    Base path /api/v1. Dữ liệu JSON dạng camelCase. Mã trạng thái nghiệp vụ phân biệt hoa thường theo từng schema. ID là chuỗi opaque trên HTTP. Trả tiền VND bằng số nguyên JSON, ngày nghiệp vụ YYYY-MM-DD theo Asia/Ho_Chi_Minh và thời điểm bằng ISO 8601 có múi giờ.
+
+    Phản hồi thành công có {success:true,data,message?}. Client bóc data đúng một lần. Danh sách khai báo array cần trả data là mảng, kể cả khi rỗng. Nhiều bảng lọc và phân trang trong trình duyệt. Endpoint trả bundle phải giữ nguyên các trường tổng hợp. Lệnh 204 có body rỗng.
+
+    x-backend-status phân biệt implemented (đã gắn router), partial (mới hỗ trợ học viên) và planned (cần xây). x-frontend trỏ tới nơi gọi trong repo. Hai GET ghi contract-only được giữ từ đặc tả cũ cho đồng bộ CMS. Mã HTTP và RBAC cho phần planned là hợp đồng đề xuất để triển khai.
+
+    Với nhân sự, áp dụng permission và scope theo phiên, gồm OWN, TEAM, BRANCH hoặc ALL. x-permissions-any liệt kê các quyền có thể mở thao tác. Các điều kiện theo trạng thái được ghi tại description. Xác thực lại dữ liệu tham chiếu, chủ sở hữu, danh tính người thao tác và giờ hệ thống tại server. Khi ID cùng xuất hiện ở URL và body, yêu cầu chúng khớp.
+servers:
+- {url: /api/v1, description: Cùng origin hoặc qua reverse proxy}
+- {url: 'http://127.0.0.1:3000/api/v1', description: Express local theo cấu hình mặc định}
+x-implementation-phase:
+  number: 6
+  dependsOn: [01-auth.yaml, 02-branches.yaml, 03-staff-accounts.yaml, 04-courses-tuition.yaml]
+  notes:
+  - Tạo/cập nhật lớp và phân công giảng viên, các projection danh mục lớp/lịch công khai, giám sát lớp, phiên bản
+    giáo trình và nội dung buổi.
+  - Thiết lập lịch/buổi học thực tế và liên hệ lớp mở với lớp thực tế đúng schema hiện có. Chưa cần quy trình ghi
+    danh; sĩ số phải lấy từ dữ liệu thật, có thể bằng 0.
+  - 'Không triển khai GET chi tiết lớp ở bước này: bundle cần roster, lịch sử chuyển lớp và nguyện vọng giảng viên
+    (bước 10).'
+  - 'Nghiệm thu: lớp có khóa/cơ sở/giảng viên hợp lệ; lịch khai giảng public đúng trạng thái; Sales tra được lớp
+    đủ điều kiện.'
+  sourceOfTruth: openapi.yaml (v1.1.0). File này là bản trích xuất; giữ nguyên hợp đồng từng operation.
+  commonRules: Đọc 00-IMPLEMENTATION-ORDER.md, AGENTS.md, tiến độ và code/schema/migration có liên quan. Không tái
+    tạo shared code; test theo contract/RBAC/scope.
+tags:
+- name: PublicCatalog
+  description: Trang chủ, khóa học, lịch khai giảng, cơ sở, tin tức, tuyển dụng, bài viết và form tư vấn. Các URL
+    công khai chỉ xuất dữ liệu được phép hiển thị.
+- name: StaffCatalog
+  description: Chương trình đào tạo, học phí, giám sát lớp và lịch khai giảng. Phân biệt khóa học, lớp mở và ghi
+    danh.
+- name: Academic
+  description: Quản lý hồ sơ, lớp, ghi danh, xếp lớp, yêu cầu học vụ, giáo trình và duyệt nguyện vọng giảng viên.
+paths:
+  /public/schedules:
+    get:
+      tags: [PublicCatalog]
+      summary: Tra lịch khai giảng theo cơ sở và tháng
+      operationId: publicCatalogGetPublicSchedules
+      description: Lấy lịch isPublished theo cơ sở, tháng, năm và khóa học. Trả kèm courseName, courseSubtitle,
+        branchName, branchShortLabel đã ghép để hiển thị. Sắp startDate tăng.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/schedules/api/scheduleApi.ts:53 (getPublicSchedules)']
+      security: []
+      parameters:
+      - in: query
+        name: branchId
+        required: false
+        schema: {type: string}
+      - in: query
+        name: month
+        required: true
+        schema: {type: integer, minimum: 1, maximum: 12}
+      - in: query
+        name: year
+        required: false
+        schema: {type: integer}
+      - in: query
+        name: courseId
+        required: false
+        schema: {type: string}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/PublicScheduleItem'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/training/center-classes:
+    get:
+      tags: [StaffCatalog]
+      summary: Tra danh mục lớp mở theo đợt
+      operationId: staffCatalogListAllCenterClasses
+      description: Sales dùng sales.classes.view. Những màn hình tham chiếu danh mục lớp dùng dữ liệu theo phạm
+        vi, xem mục điểm_tích_hợp.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/training/api/trainingApi.ts:292 (listAllCenterClasses)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [training.view, sales.classes.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/CenterClassOfferingDto'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/training/classes:
+    get:
+      tags: [StaffCatalog]
+      summary: Xem lớp thực tế để giám sát đào tạo
+      operationId: staffCatalogListActualClasses
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/training/api/trainingApi.ts:164 (listActualClasses)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [training.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/ActualTrainingClassRecord'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/training/public-schedules:
+    get:
+      tags: [StaffCatalog]
+      summary: Giám sát lịch khai giảng công khai
+      operationId: staffCatalogListPublicSchedules
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/training/api/trainingApi.ts:250 (listPublicSchedules)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [training.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/PublicOpeningScheduleRecord'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/academic/classes:
+    get:
+      tags: [Academic]
+      summary: Liệt kê lớp, sĩ số và thông tin đào tạo
+      operationId: academicListClasses
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:757 (listClasses)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [classes.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/EnrichedAcademicClassItem'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    post:
+      tags: [Academic]
+      summary: Tạo lớp học và phân công giảng viên
+      operationId: academicUpsertClassCreate
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:834 (upsertClass)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [classes.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpsertAcademicClassInput'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/CenterClassOfferingDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/academic/classes/{id}:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    put:
+      tags: [Academic]
+      summary: Cập nhật lớp học và phân công giảng viên
+      operationId: academicUpsertClassUpdate
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:829 (upsertClass)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [classes.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpsertAcademicClassInput'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/CenterClassOfferingDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/academic/course-syllabi:
+    get:
+      tags: [Academic]
+      summary: Liệt kê phiên bản giáo trình
+      operationId: academicListCourseSyllabi
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:2408 (listCourseSyllabi)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [course-content.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/CourseSyllabusVersionDto'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    post:
+      tags: [Academic]
+      summary: Tạo phiên bản giáo trình
+      operationId: academicCreateSyllabusVersion
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:2431 (createSyllabusVersion)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [course-content.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AcademicCreateSyllabusVersionBody'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/CourseSyllabusVersionDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/academic/course-syllabi/{id}/activate:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [Academic]
+      summary: Kích hoạt phiên bản giáo trình
+      operationId: academicActivateSyllabusVersion
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:2559 (activateSyllabusVersion)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [course-content.update]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {type: object, maxProperties: 0}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/CourseSyllabusVersionDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/academic/course-syllabi/{id}/sessions:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    put:
+      tags: [Academic]
+      summary: Lưu nội dung một buổi vào phiên bản giáo trình
+      operationId: academicUpsertSyllabusSession
+      description: Path id là mã bản ghi phiên bản giáo trình. Body chính là input.session. Kiểm tra số buổi, thứ
+        tự và trạng thái phiên bản.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:2507 (upsertSyllabusSession)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [course-content.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AcademicUpsertSyllabusSessionBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/CourseSyllabusVersionDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ec_session_token
+      description: Tên cookie mặc định của Express, tùy chỉnh qua SESSION_COOKIE_NAME.
+    bearerAuth: {type: http, scheme: bearer, description: Token phiên do máy chủ cấp. Backend hiện dùng token ngẫu
+        nhiên dạng opaque.}
+    guestSession:
+      type: apiKey
+      in: cookie
+      name: ec_guest_session
+      description: Đề xuất cho luồng TOEIC ẩn danh. Cookie HttpOnly riêng từng trình duyệt, gắn với các lượt thuộc
+        khách đó.
+  responses:
+    BadRequestError:
+      description: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: BAD_REQUEST, message: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.}
+    UnauthorizedError:
+      description: Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: UNAUTHORIZED, message: 'Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.'}
+    ForbiddenError:
+      description: Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: FORBIDDEN, message: 'Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.'}
+    NotFoundError:
+      description: Không tìm thấy tài nguyên trong phạm vi được xem.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: NOT_FOUND, message: Không tìm thấy tài nguyên trong phạm vi được xem.}
+    ConflictError:
+      description: Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: CONFLICT, message: 'Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.'}
+    ValidationError:
+      description: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+              details:
+              - {field: email, message: Email chưa đúng định dạng.}
+    InternalServerError:
+      description: Máy chủ không hoàn thành được yêu cầu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: INTERNAL_SERVER_ERROR, message: Máy chủ không hoàn thành được yêu cầu.}
+  schemas:
+    AcademicCreateSyllabusVersionBody:
+      type: object
+      required: [courseId, versionCode, effectiveFrom, summaryNote]
+      properties:
+        courseId: {type: string}
+        versionCode: {type: string}
+        effectiveFrom: {type: string}
+        summaryNote: {type: string}
+        cloneFromSyllabusId: {type: string}
+    AcademicUpsertSyllabusSessionBody:
+      type: object
+      required: [topicTitle, sessionNumber, activityType, learningObjectives, lcSummary, rcSummary, teachingMaterials]
+      properties:
+        topicTitle: {type: string}
+        sessionNumber: {type: number}
+        activityType:
+          type: string
+          enum: [class, review, demo, mid, final]
+        learningObjectives: {type: string}
+        lcSummary: {type: string}
+        rcSummary: {type: string}
+        teachingMaterials:
+          type: array
+          items: {type: string}
+        id: {type: string}
+    ActualClassStatus:
+      type: string
+      enum: [paused, ongoing, upcoming, completed]
+    ActualTrainingClassRecord:
+      type: object
+      required:
+      - id
+      - classCode
+      - courseId
+      - courseName
+      - branchId
+      - branchName
+      - studyMode
+      - teacherName
+      - teacherCode
+      - roomLabel
+      - scheduleDays
+      - timeSlot
+      - startDate
+      - endDate
+      - completedSessions
+      - totalSessions
+      - enrolledCount
+      - maxCapacity
+      - attendanceRatePercent
+      - homeworkCompletionPercent
+      - status
+      properties:
+        id: {type: string}
+        classCode: {type: string}
+        courseId: {type: string}
+        courseName: {type: string}
+        branchId: {type: string}
+        branchName: {type: string}
+        studyMode:
+          type: string
+          enum: [Offline, Online]
+        teacherName: {type: string}
+        teacherCode: {type: string}
+        roomLabel: {type: string}
+        scheduleDays: {type: string}
+        timeSlot: {type: string}
+        startDate: {type: string}
+        endDate: {type: string}
+        completedSessions: {type: number}
+        totalSessions: {type: number}
+        enrolledCount: {type: number}
+        maxCapacity: {type: number}
+        attendanceRatePercent: {type: number}
+        homeworkCompletionPercent: {type: number}
+        status: {$ref: '#/components/schemas/ActualClassStatus'}
+    ApiErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success: {type: boolean, const: false}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+              - BAD_REQUEST
+              - UNAUTHORIZED
+              - FORBIDDEN
+              - NOT_FOUND
+              - CONFLICT
+              - VALIDATION_ERROR
+              - TOO_MANY_REQUESTS
+              - INTERNAL_SERVER_ERROR
+            message: {type: string}
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: {type: string}
+                  message: {type: string}
+    CenterClassOfferingDto:
+      type: object
+      required:
+      - id
+      - classCode
+      - className
+      - courseId
+      - branchId
+      - studyMode
+      - startDate
+      - studyDays
+      - startTime
+      - endTime
+      - status
+      - isPublishedOnWeb
+      properties:
+        id: {type: string}
+        classCode: {type: string}
+        className: {type: string}
+        courseId: {type: string}
+        branchId: {type: string}
+        studyMode:
+          type: string
+          enum: [Offline, Online]
+        classTypeLabel: {type: string}
+        startDate: {type: string}
+        startDateDisplay: {type: string}
+        endDate: {type: string}
+        studyDays: {type: string}
+        startTime: {type: string}
+        endTime: {type: string}
+        teacherId: {type: string}
+        teacherName: {type: string}
+        roomLabel: {type: string}
+        maxStudents: {type: number}
+        enrolledStudents: {type: number}
+        registrationDeadline: {type: string}
+        status:
+          type: string
+          enum: [ongoing, upcoming, completed, open, full, cancelled]
+        isPublishedOnWeb: {type: boolean}
+    CourseSyllabusSessionItemDto:
+      type: object
+      required: [id, sessionNumber, activityType, topicTitle, learningObjectives, lcSummary, rcSummary, teachingMaterials]
+      properties:
+        id: {type: string}
+        sessionNumber: {type: number}
+        activityType:
+          type: string
+          enum: [class, review, demo, mid, final]
+        topicTitle: {type: string}
+        learningObjectives: {type: string}
+        lcSummary: {type: string}
+        rcSummary: {type: string}
+        teachingMaterials:
+          type: array
+          items: {type: string}
+    CourseSyllabusVersionDto:
+      type: object
+      required:
+      - id
+      - courseId
+      - courseCode
+      - courseName
+      - versionCode
+      - status
+      - effectiveFrom
+      - summaryNote
+      - sessions
+      - updatedByName
+      - updatedAt
+      properties:
+        id: {type: string}
+        courseId: {type: string}
+        courseCode: {type: string}
+        courseName: {type: string}
+        versionCode: {type: string}
+        status:
+          type: string
+          enum: [draft, archived, active]
+        effectiveFrom: {type: string}
+        summaryNote: {type: string}
+        sessions:
+          type: array
+          items: {$ref: '#/components/schemas/CourseSyllabusSessionItemDto'}
+        updatedByName: {type: string}
+        updatedAt: {type: string}
+    EnrichedAcademicClassItem:
+      type: object
+      required:
+      - courseName
+      - branchName
+      - remainingSeats
+      - id
+      - classCode
+      - className
+      - courseId
+      - branchId
+      - studyMode
+      - startDate
+      - studyDays
+      - startTime
+      - endTime
+      - status
+      - isPublishedOnWeb
+      properties:
+        courseName: {type: string}
+        branchName: {type: string}
+        remainingSeats:
+          anyOf:
+          - {type: 'null'}
+          - {type: number}
+        id: {type: string}
+        classCode: {type: string}
+        className: {type: string}
+        courseId: {type: string}
+        branchId: {type: string}
+        studyMode:
+          type: string
+          enum: [Offline, Online]
+        classTypeLabel: {type: string}
+        startDate: {type: string}
+        startDateDisplay: {type: string}
+        endDate: {type: string}
+        studyDays: {type: string}
+        startTime: {type: string}
+        endTime: {type: string}
+        teacherId: {type: string}
+        teacherName: {type: string}
+        roomLabel: {type: string}
+        maxStudents: {type: number}
+        enrolledStudents: {type: number}
+        registrationDeadline: {type: string}
+        status:
+          type: string
+          enum: [ongoing, upcoming, completed, open, full, cancelled]
+        isPublishedOnWeb: {type: boolean}
+    PublicOpeningScheduleRecord:
+      type: object
+      required:
+      - id
+      - classCode
+      - courseId
+      - courseName
+      - branchId
+      - branchName
+      - studyMode
+      - classTypeLabel
+      - studyDays
+      - timeSlot
+      - startDate
+      - enrolledStudents
+      - maxStudents
+      - status
+      - isPublished
+      properties:
+        id: {type: string}
+        classCode: {type: string}
+        courseId: {type: string}
+        courseName: {type: string}
+        branchId: {type: string}
+        branchName: {type: string}
+        studyMode:
+          type: string
+          enum: [Offline, Online]
+        classTypeLabel: {type: string}
+        studyDays: {type: string}
+        timeSlot: {type: string}
+        startDate: {type: string}
+        enrolledStudents: {type: number}
+        maxStudents: {type: number}
+        status: {$ref: '#/components/schemas/PublicScheduleStatus'}
+        isPublished: {type: boolean}
+    PublicScheduleItem:
+      type: object
+      required:
+      - courseName
+      - courseSubtitle
+      - branchName
+      - branchShortLabel
+      - id
+      - courseId
+      - branchId
+      - classCode
+      - classTypeLabel
+      - startDate
+      - month
+      - year
+      - studyDays
+      - startTime
+      - endTime
+      - studyMode
+      - status
+      - isPublished
+      - createdAt
+      - updatedAt
+      properties:
+        courseName: {type: string}
+        courseSubtitle: {type: string}
+        branchName: {type: string}
+        branchShortLabel: {type: string}
+        id: {type: string}
+        courseId: {type: string}
+        branchId: {type: string}
+        classCode: {type: string}
+        classTypeLabel: {type: string}
+        startDate: {type: string}
+        startDateDisplay: {type: string}
+        month: {type: number}
+        year: {type: number}
+        studyDays: {type: string}
+        startTime: {type: string}
+        endTime: {type: string}
+        studyMode: {$ref: '#/components/schemas/StudyMode'}
+        maxStudents: {type: number}
+        enrolledStudents: {type: number}
+        status: {$ref: '#/components/schemas/ScheduleStatus'}
+        isPublished: {type: boolean}
+        createdAt: {type: string}
+        updatedAt: {type: string}
+    PublicScheduleStatus:
+      type: string
+      enum: [upcoming, open, full, started, cancelled]
+    ScheduleStatus:
+      type: string
+      enum: [cancelled, open, upcoming, full, started]
+    StudyMode:
+      type: string
+      enum: [Online, Offline]
+    UpsertAcademicClassInput:
+      type: object
+      required:
+      - classCode
+      - className
+      - courseId
+      - branchId
+      - studyMode
+      - startDate
+      - studyDays
+      - startTime
+      - endTime
+      - maxStudents
+      - status
+      - isPublishedOnWeb
+      properties:
+        id: {type: string}
+        classCode: {type: string}
+        className: {type: string}
+        courseId: {type: string}
+        branchId: {type: string}
+        studyMode:
+          type: string
+          enum: [Offline, Online]
+        startDate: {type: string}
+        endDate: {type: string}
+        studyDays: {type: string}
+        startTime: {type: string}
+        endTime: {type: string}
+        teacherId: {type: string}
+        roomLabel: {type: string}
+        maxStudents: {type: number}
+        status:
+          type: string
+          enum: [ongoing, upcoming, completed, open, full, cancelled]
+        isPublishedOnWeb: {type: boolean}

@@ -183,8 +183,7 @@ export const trainingApi = {
         const course = courseMap.get(cls.courseId)
         const branch = branchMap.get(cls.branchId)
         const classSessions = teacherOps.sessions.filter((s) => s.classId === cls.id)
-        const totalSessions =
-          classSessions.length > 0 ? classSessions.length : (course?.sessionsCount ?? 24)
+        const totalSessions = classSessions.length
 
         const classPlans = teacherOps.teachingPlans.filter(
           (p) => p.classId === cls.id && p.completionStatus === 'completed',

@@ -1,0 +1,850 @@
+openapi: 3.1.0
+info:
+  title: English Center — 04. Khóa học và chính sách học phí
+  version: 1.1.0
+  description: |-
+    Hợp đồng triển khai rút từ nhánh HTTP của hai ứng dụng trong frontent/apps, kiểu TypeScript mà từng adapter đọc, và router Express trong backend/src. Tra theo tag, sau đó xem parameters, requestBody và responses của từng thao tác.
+
+    Base path /api/v1. Dữ liệu JSON dạng camelCase. Mã trạng thái nghiệp vụ phân biệt hoa thường theo từng schema. ID là chuỗi opaque trên HTTP. Trả tiền VND bằng số nguyên JSON, ngày nghiệp vụ YYYY-MM-DD theo Asia/Ho_Chi_Minh và thời điểm bằng ISO 8601 có múi giờ.
+
+    Phản hồi thành công có {success:true,data,message?}. Client bóc data đúng một lần. Danh sách khai báo array cần trả data là mảng, kể cả khi rỗng. Nhiều bảng lọc và phân trang trong trình duyệt. Endpoint trả bundle phải giữ nguyên các trường tổng hợp. Lệnh 204 có body rỗng.
+
+    x-backend-status phân biệt implemented (đã gắn router), partial (mới hỗ trợ học viên) và planned (cần xây). x-frontend trỏ tới nơi gọi trong repo. Hai GET ghi contract-only được giữ từ đặc tả cũ cho đồng bộ CMS. Mã HTTP và RBAC cho phần planned là hợp đồng đề xuất để triển khai.
+
+    Với nhân sự, áp dụng permission và scope theo phiên, gồm OWN, TEAM, BRANCH hoặc ALL. x-permissions-any liệt kê các quyền có thể mở thao tác. Các điều kiện theo trạng thái được ghi tại description. Xác thực lại dữ liệu tham chiếu, chủ sở hữu, danh tính người thao tác và giờ hệ thống tại server. Khi ID cùng xuất hiện ở URL và body, yêu cầu chúng khớp.
+servers:
+- {url: /api/v1, description: Cùng origin hoặc qua reverse proxy}
+- {url: 'http://127.0.0.1:3000/api/v1', description: Express local theo cấu hình mặc định}
+x-implementation-phase:
+  number: 4
+  dependsOn: [01-auth.yaml, 02-branches.yaml, 03-staff-accounts.yaml]
+  notes:
+  - Quản lý khóa học, chính sách học phí và API khóa học công khai. Khóa học có ID chung cho lớp, CRM, TOEIC và
+    kế toán.
+  - Không đồng nhất danh mục khóa học với lớp mở, lớp thực tế hoặc ghi danh; không ghi đè snapshot học phí của hồ
+    sơ cũ.
+  - 'Nghiệm thu: trạng thái công bố, chính sách hiệu lực và lọc dữ liệu công khai; xác minh projection tra cứu của
+    Sales/Academic/Accounting.'
+  sourceOfTruth: openapi.yaml (v1.1.0). File này là bản trích xuất; giữ nguyên hợp đồng từng operation.
+  commonRules: Đọc 00-IMPLEMENTATION-ORDER.md, AGENTS.md, tiến độ và code/schema/migration có liên quan. Không tái
+    tạo shared code; test theo contract/RBAC/scope.
+tags:
+- name: PublicCatalog
+  description: Trang chủ, khóa học, lịch khai giảng, cơ sở, tin tức, tuyển dụng, bài viết và form tư vấn. Các URL
+    công khai chỉ xuất dữ liệu được phép hiển thị.
+- name: StaffCatalog
+  description: Chương trình đào tạo, học phí, giám sát lớp và lịch khai giảng. Phân biệt khóa học, lớp mở và ghi
+    danh.
+paths:
+  /public/courses:
+    get:
+      tags: [PublicCatalog]
+      summary: Liệt kê khóa học theo thứ tự hiển thị
+      operationId: publicCatalogGetPublicCourses
+      description: Chỉ lấy status active hoặc paused. Khi có featured, lọc theo isFeatured. Sắp displayOrder tăng.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/courses/api/courseApi.ts:15 (getPublicCourses)']
+      security: []
+      parameters:
+      - in: query
+        name: featured
+        required: false
+        schema:
+          anyOf:
+          - {type: boolean}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/Course'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /public/courses/{slug}:
+    parameters:
+    - in: path
+      name: slug
+      required: true
+      schema: {type: string, minLength: 1}
+    get:
+      tags: [PublicCatalog]
+      summary: Xem nội dung khóa học qua slug
+      operationId: publicCatalogGetPublicCourseBySlug
+      description: Ẩn khóa draft/archived như bản ghi không tồn tại. Trả nội dung chi tiết bằng cùng kiểu Course
+        mà danh sách sử dụng.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/courses/api/courseApi.ts:31 (getPublicCourseBySlug)']
+      security: []
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    anyOf:
+                    - {type: 'null'}
+                    - {$ref: '#/components/schemas/Course'}
+                  message: {type: string}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/courses:
+    get:
+      tags: [StaffCatalog]
+      summary: Liệt kê chương trình đào tạo
+      operationId: staffCatalogListCourses
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/courses/api/coursesApi.ts:135 (listCourses)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [courses.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/ManagedCourseRecord'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    post:
+      tags: [StaffCatalog]
+      summary: Tạo chương trình đào tạo
+      operationId: staffCatalogUpsertCourseCreate
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/courses/api/coursesApi.ts:175 (upsertCourse)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [courses.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpsertCourseInput'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedCourseRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/courses/{id}:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    put:
+      tags: [StaffCatalog]
+      summary: Cập nhật chương trình đào tạo
+      operationId: staffCatalogUpsertCourseUpdate
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/courses/api/coursesApi.ts:170 (upsertCourse)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [courses.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpsertCourseInput'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedCourseRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/courses/{id}/status:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    patch:
+      tags: [StaffCatalog]
+      summary: Đổi trạng thái công bố khóa học
+      operationId: staffCatalogSetCourseStatus
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/courses/api/coursesApi.ts:236 (setCourseStatus)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [courses.publish]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffCatalogSetCourseStatusBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/ManagedCourseRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/tuition-policies:
+    get:
+      tags: [StaffCatalog]
+      summary: Tra chính sách học phí
+      operationId: staffCatalogListPolicies
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/tuition/api/tuitionApi.ts:151 (listPolicies)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tuition.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/TuitionPolicyRecord'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    post:
+      tags: [StaffCatalog]
+      summary: Tạo chính sách học phí
+      operationId: staffCatalogUpsertPolicyCreate
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/tuition/api/tuitionApi.ts:194 (upsertPolicy)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tuition.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpsertTuitionPolicyInput'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/TuitionPolicyRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/tuition-policies/{id}:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    put:
+      tags: [StaffCatalog]
+      summary: Cập nhật chính sách học phí
+      operationId: staffCatalogUpsertPolicyUpdate
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/tuition/api/tuitionApi.ts:189 (upsertPolicy)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tuition.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpsertTuitionPolicyInput'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/TuitionPolicyRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/tuition-policies/{id}/status:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    patch:
+      tags: [StaffCatalog]
+      summary: Đổi trạng thái chính sách học phí
+      operationId: staffCatalogSetPolicyStatus
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/tuition/api/tuitionApi.ts:313 (setPolicyStatus)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [tuition.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffCatalogSetPolicyStatusBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/TuitionPolicyRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ec_session_token
+      description: Tên cookie mặc định của Express, tùy chỉnh qua SESSION_COOKIE_NAME.
+    bearerAuth: {type: http, scheme: bearer, description: Token phiên do máy chủ cấp. Backend hiện dùng token ngẫu
+        nhiên dạng opaque.}
+    guestSession:
+      type: apiKey
+      in: cookie
+      name: ec_guest_session
+      description: Đề xuất cho luồng TOEIC ẩn danh. Cookie HttpOnly riêng từng trình duyệt, gắn với các lượt thuộc
+        khách đó.
+  responses:
+    BadRequestError:
+      description: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: BAD_REQUEST, message: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.}
+    UnauthorizedError:
+      description: Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: UNAUTHORIZED, message: 'Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.'}
+    ForbiddenError:
+      description: Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: FORBIDDEN, message: 'Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.'}
+    NotFoundError:
+      description: Không tìm thấy tài nguyên trong phạm vi được xem.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: NOT_FOUND, message: Không tìm thấy tài nguyên trong phạm vi được xem.}
+    ConflictError:
+      description: Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: CONFLICT, message: 'Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.'}
+    ValidationError:
+      description: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+              details:
+              - {field: email, message: Email chưa đúng định dạng.}
+    InternalServerError:
+      description: Máy chủ không hoàn thành được yêu cầu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: INTERNAL_SERVER_ERROR, message: Máy chủ không hoàn thành được yêu cầu.}
+  schemas:
+    ApiErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success: {type: boolean, const: false}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+              - BAD_REQUEST
+              - UNAUTHORIZED
+              - FORBIDDEN
+              - NOT_FOUND
+              - CONFLICT
+              - VALIDATION_ERROR
+              - TOO_MANY_REQUESTS
+              - INTERNAL_SERVER_ERROR
+            message: {type: string}
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: {type: string}
+                  message: {type: string}
+    Course:
+      type: object
+      required:
+      - id
+      - slug
+      - code
+      - name
+      - scheduleTitle
+      - scheduleSubtitle
+      - targetScore
+      - target
+      - description
+      - highlights
+      - thumbnail
+      - image
+      - tuitionFee
+      - status
+      - isFeatured
+      - displayOrder
+      - createdAt
+      - updatedAt
+      properties:
+        id: {type: string}
+        slug: {type: string}
+        code: {type: string}
+        name: {type: string}
+        scheduleTitle: {type: string}
+        scheduleSubtitle: {type: string}
+        targetScore: {type: string}
+        target: {type: string}
+        shortDescription: {type: string}
+        description: {type: string}
+        highlights:
+          type: array
+          items: {type: string}
+        thumbnail: {type: string}
+        image: {type: string}
+        bannerImage: {type: string}
+        tuitionFee: {type: number}
+        duration: {type: string}
+        sessionsCount: {type: number}
+        level: {type: string}
+        introduction: {$ref: '#/components/schemas/CourseIntroductionSection'}
+        benefits: {$ref: '#/components/schemas/CourseBenefitsSection'}
+        expectedOutcomes: {$ref: '#/components/schemas/CourseOutcomesSection'}
+        teachingMethod:
+          type: object
+          required: [paragraphs]
+          properties:
+            heading: {type: string}
+            paragraphs:
+              type: array
+              items: {type: string}
+            highlights:
+              type: array
+              items: {type: string}
+        curriculum:
+          type: array
+          items: {$ref: '#/components/schemas/CourseCurriculumModule'}
+        gallery:
+          type: array
+          items:
+            type: object
+            required: [src]
+            properties:
+              src: {type: string}
+              caption: {type: string}
+        testimonials:
+          type: array
+          items: {$ref: '#/components/schemas/CourseTestimonialItem'}
+        faqs:
+          type: array
+          items: {$ref: '#/components/schemas/CourseFaqItem'}
+        status: {$ref: '#/components/schemas/CourseStatus'}
+        isFeatured: {type: boolean}
+        displayOrder: {type: number}
+        createdAt: {type: string}
+        updatedAt: {type: string}
+    CourseBenefitItem:
+      type: object
+      required: [id, title, description]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        description: {type: string}
+    CourseBenefitsSection:
+      type: object
+      required: [items]
+      properties:
+        heading: {type: string}
+        image: {type: string}
+        imageAlt: {type: string}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/CourseBenefitItem'}
+    CourseCurriculumModule:
+      type: object
+      required: [id, title, topics]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        sessions: {type: string}
+        topics:
+          type: array
+          items: {type: string}
+    CourseFaqItem:
+      type: object
+      required: [id, question, answer]
+      properties:
+        id: {type: string}
+        question: {type: string}
+        answer: {type: string}
+    CourseIntroItem:
+      type: object
+      required: [id, text]
+      properties:
+        id: {type: string}
+        lead: {type: string}
+        text: {type: string}
+    CourseIntroductionSection:
+      type: object
+      required: [paragraphs]
+      properties:
+        heading: {type: string}
+        paragraphs:
+          type: array
+          items: {type: string}
+        bullets:
+          type: array
+          items: {$ref: '#/components/schemas/CourseIntroItem'}
+        images:
+          type: array
+          items:
+            type: object
+            required: [src, alt]
+            properties:
+              src: {type: string}
+              alt: {type: string}
+              caption: {type: string}
+    CourseOutcomesSection:
+      type: object
+      required: [items]
+      properties:
+        heading: {type: string}
+        items:
+          type: array
+          items: {type: string}
+        media: {$ref: '#/components/schemas/CourseVideoMedia'}
+    CourseStatus:
+      type: string
+      enum: [active, paused, draft, archived]
+    CourseTestimonialItem:
+      type: object
+      required: [id, studentName, score, comment]
+      properties:
+        id: {type: string}
+        studentName: {type: string}
+        score: {type: string}
+        schoolOrWork: {type: string}
+        avatar: {type: string}
+        comment: {type: string}
+    CourseVideoMedia:
+      type: object
+      required: [thumbnailUrl]
+      properties:
+        thumbnailUrl: {type: string}
+        videoUrl: {type: string}
+        title: {type: string}
+        durationLabel: {type: string}
+    ManagedCourseRecord:
+      type: object
+      required:
+      - id
+      - slug
+      - code
+      - name
+      - scheduleTitle
+      - scheduleSubtitle
+      - milestoneId
+      - targetScoreLabel
+      - level
+      - duration
+      - sessionsCount
+      - listedTuitionVnd
+      - shortDescription
+      - description
+      - highlights
+      - thumbnail
+      - status
+      - isFeatured
+      - displayOrder
+      - updatedAt
+      properties:
+        id: {type: string}
+        slug: {type: string}
+        code: {type: string}
+        name: {type: string}
+        scheduleTitle: {type: string}
+        scheduleSubtitle: {type: string}
+        milestoneId: {type: string}
+        targetScoreLabel: {type: string}
+        level: {type: string}
+        duration: {type: string}
+        sessionsCount: {type: number}
+        listedTuitionVnd: {type: integer}
+        shortDescription: {type: string}
+        description: {type: string}
+        highlights:
+          type: array
+          items: {type: string}
+        thumbnail: {type: string}
+        status:
+          type: string
+          enum: [draft, archived, active, paused]
+        isFeatured: {type: boolean}
+        displayOrder: {type: number}
+        updatedAt: {type: string}
+    PolicyHistoryEntry:
+      type: object
+      required: [id, versionNumber, changedAt, changedBy, note, listedTuitionVnd, netTuitionVnd]
+      properties:
+        id: {type: string}
+        versionNumber: {type: number}
+        changedAt: {type: string}
+        changedBy: {type: string}
+        note: {type: string}
+        listedTuitionVnd: {type: integer}
+        netTuitionVnd: {type: integer}
+    StaffCatalogSetCourseStatusBody:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [draft, archived, active, paused]
+    StaffCatalogSetPolicyStatusBody:
+      type: object
+      required: [status]
+      properties:
+        status: {$ref: '#/components/schemas/TuitionPolicyStatus'}
+    TuitionPolicyRecord:
+      type: object
+      required:
+      - id
+      - policyCode
+      - courseId
+      - courseName
+      - listedTuitionVnd
+      - discountProgramName
+      - discountPercent
+      - discountFixedVnd
+      - netTuitionVnd
+      - effectiveFrom
+      - effectiveTo
+      - status
+      - applicabilityNote
+      - updatedAt
+      - history
+      properties:
+        id: {type: string}
+        policyCode: {type: string}
+        courseId: {type: string}
+        courseName: {type: string}
+        listedTuitionVnd: {type: integer}
+        discountProgramName: {type: string}
+        discountPercent: {type: number}
+        discountFixedVnd: {type: integer}
+        netTuitionVnd: {type: integer}
+        effectiveFrom: {type: string}
+        effectiveTo:
+          anyOf:
+          - {type: 'null'}
+          - {type: string}
+        status: {$ref: '#/components/schemas/TuitionPolicyStatus'}
+        applicabilityNote: {type: string}
+        updatedAt: {type: string}
+        history:
+          type: array
+          items: {$ref: '#/components/schemas/PolicyHistoryEntry'}
+    TuitionPolicyStatus:
+      type: string
+      enum: [draft, archived, active, expired]
+    UpsertCourseInput:
+      type: object
+      required:
+      - slug
+      - code
+      - name
+      - scheduleTitle
+      - scheduleSubtitle
+      - milestoneId
+      - targetScoreLabel
+      - level
+      - duration
+      - sessionsCount
+      - listedTuitionVnd
+      - shortDescription
+      - description
+      - highlights
+      - thumbnail
+      - status
+      - isFeatured
+      properties:
+        id: {type: string}
+        slug: {type: string}
+        code: {type: string}
+        name: {type: string}
+        scheduleTitle: {type: string}
+        scheduleSubtitle: {type: string}
+        milestoneId: {type: string}
+        targetScoreLabel: {type: string}
+        level: {type: string}
+        duration: {type: string}
+        sessionsCount: {type: number}
+        listedTuitionVnd: {type: integer}
+        shortDescription: {type: string}
+        description: {type: string}
+        highlights:
+          type: array
+          items: {type: string}
+        thumbnail: {type: string}
+        status:
+          type: string
+          enum: [draft, archived, active, paused]
+        isFeatured: {type: boolean}
+    UpsertTuitionPolicyInput:
+      type: object
+      required:
+      - policyCode
+      - courseId
+      - courseName
+      - listedTuitionVnd
+      - discountProgramName
+      - discountPercent
+      - discountFixedVnd
+      - effectiveFrom
+      - effectiveTo
+      - status
+      - applicabilityNote
+      - changeReason
+      properties:
+        id: {type: string}
+        policyCode: {type: string}
+        courseId: {type: string}
+        courseName: {type: string}
+        listedTuitionVnd: {type: integer}
+        discountProgramName: {type: string}
+        discountPercent: {type: number}
+        discountFixedVnd: {type: integer}
+        effectiveFrom: {type: string}
+        effectiveTo:
+          anyOf:
+          - {type: 'null'}
+          - {type: string}
+        status: {$ref: '#/components/schemas/TuitionPolicyStatus'}
+        applicabilityNote: {type: string}
+        changeReason: {type: string}

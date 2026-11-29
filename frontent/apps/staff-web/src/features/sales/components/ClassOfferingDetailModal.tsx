@@ -8,9 +8,9 @@ import {
 import { Badge, Button, Modal } from '@english-center/ui'
 import { formatDate, formatVnd } from '@english-center/utils'
 import { ActionGuard } from '@/app/guards/ActionGuard'
-import type { ManagedBranchRecord } from '@/features/content/types/cms.types'
-import type { ManagedCourseRecord } from '@/features/courses/types/courses.types'
-import type { TuitionPolicyRecord } from '@/features/tuition/types/tuition.types'
+import type { BranchOption } from '@/features/content/types/cms.types'
+import type { CourseLookup } from '@/features/courses/types/courses.types'
+import type { EffectiveTuitionPolicy } from '@/features/tuition/types/tuition.types'
 import { CLASS_RECRUITMENT_STATUS_META } from '@/features/sales/types/sales.types'
 
 export function ClassOfferingDetailModal({
@@ -25,9 +25,9 @@ export function ClassOfferingDetailModal({
 }: {
   open: boolean
   classItem: CenterClassOfferingDto | null
-  course?: ManagedCourseRecord
-  branch?: ManagedBranchRecord
-  activePolicy?: TuitionPolicyRecord
+  course?: CourseLookup
+  branch?: BranchOption
+  activePolicy?: EffectiveTuitionPolicy
   canCreateRegistration?: boolean
   preselectedLeadId?: string
   onClose: () => void

@@ -1,0 +1,932 @@
+openapi: 3.1.0
+info:
+  title: English Center — 01. Xác thực, phiên và phân quyền
+  version: 1.1.0
+  description: |-
+    Hợp đồng triển khai rút từ nhánh HTTP của hai ứng dụng trong frontent/apps, kiểu TypeScript mà từng adapter đọc, và router Express trong backend/src. Tra theo tag, sau đó xem parameters, requestBody và responses của từng thao tác.
+
+    Base path /api/v1. Dữ liệu JSON dạng camelCase. Mã trạng thái nghiệp vụ phân biệt hoa thường theo từng schema. ID là chuỗi opaque trên HTTP. Trả tiền VND bằng số nguyên JSON, ngày nghiệp vụ YYYY-MM-DD theo Asia/Ho_Chi_Minh và thời điểm bằng ISO 8601 có múi giờ.
+
+    Phản hồi thành công có {success:true,data,message?}. Client bóc data đúng một lần. Danh sách khai báo array cần trả data là mảng, kể cả khi rỗng. Nhiều bảng lọc và phân trang trong trình duyệt. Endpoint trả bundle phải giữ nguyên các trường tổng hợp. Lệnh 204 có body rỗng.
+
+    x-backend-status phân biệt implemented (đã gắn router), partial (mới hỗ trợ học viên) và planned (cần xây). x-frontend trỏ tới nơi gọi trong repo. Hai GET ghi contract-only được giữ từ đặc tả cũ cho đồng bộ CMS. Mã HTTP và RBAC cho phần planned là hợp đồng đề xuất để triển khai.
+
+    Với nhân sự, áp dụng permission và scope theo phiên, gồm OWN, TEAM, BRANCH hoặc ALL. x-permissions-any liệt kê các quyền có thể mở thao tác. Các điều kiện theo trạng thái được ghi tại description. Xác thực lại dữ liệu tham chiếu, chủ sở hữu, danh tính người thao tác và giờ hệ thống tại server. Khi ID cùng xuất hiện ở URL và body, yêu cầu chúng khớp.
+servers:
+- {url: /api/v1, description: Cùng origin hoặc qua reverse proxy}
+- {url: 'http://127.0.0.1:3000/api/v1', description: Express local theo cấu hình mặc định}
+x-implementation-phase:
+  number: 1
+  dependsOn: []
+  notes:
+  - Hoàn thiện login/me cho cả CLIENT và STAFF; đăng ký, đăng xuất, đổi/đặt lại mật khẩu, hồ sơ cá nhân.
+  - 'Trước khi chạy: xác minh schema/migration hiện tại, cơ chế seed ADMIN/cơ sở tối thiểu, quy tắc role/permission/scope
+    và kênh email. Không bỏ cơ chế auth đã hoạt động.'
+  - Phân biệt cổng theo cơ chế thống nhất với frontend; Origin không thay thế xác thực hoặc RBAC.
+  - 'Nghiệm thu: phiên học viên và nhân sự, redirect sai cổng, 401 sau thu hồi, 403 sai scope, lần đầu đổi mật khẩu.'
+  sourceOfTruth: openapi.yaml (v1.1.0). File này là bản trích xuất; giữ nguyên hợp đồng từng operation.
+  commonRules: Đọc 00-IMPLEMENTATION-ORDER.md, AGENTS.md, tiến độ và code/schema/migration có liên quan. Không tái
+    tạo shared code; test theo contract/RBAC/scope.
+tags:
+- name: Auth
+  description: Hai cổng dùng chung /auth. Cookie HttpOnly cần thiết với client-web. Staff-web có thể gửi Bearer
+    khi có accessToken. Cổng và quyền được xác định từ tài khoản đã xác thực.
+paths:
+  /auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Đổi mật khẩu của tài khoản đang đăng nhập
+      operationId: authChangePassword
+      description: Kiểm tra mật khẩu hiện tại và confirmPassword bằng newPassword. Áp dụng chính sách theo loại
+        tài khoản. Cổng học viên đọc data.success và data.message. Cổng nhân sự bỏ qua nội dung trả về.
+      x-backend-status: planned
+      x-frontend:
+      - frontent/apps/client-web/src/features/auth/services/authService.ts:759 (changePassword)
+      - frontent/apps/staff-web/src/features/auth/adapters/httpAuthAdapter.ts:144 (changeOwnPassword)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangePasswordPayload'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/AuthActionSuccess'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /auth/first-login-password:
+    post:
+      tags: [Auth]
+      summary: Hoàn tất đổi mật khẩu lần đăng nhập đầu
+      operationId: authCompleteFirstLoginPassword
+      description: Kiểm tra challengeId, mật khẩu hiện tại và chính sách nhân sự. Tiêu thụ challenge một lần rồi
+        cấp phiên STAFF. Mật khẩu mới tối thiểu 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/auth/adapters/httpAuthAdapter.ts:114 (completeFirstLoginPassword)']
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompleteFirstLoginPasswordRequestDto'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: object
+                    properties:
+                      accessToken: {type: string}
+                      session: {$ref: '#/components/schemas/AuthenticatedStaffSessionDto'}
+                  message: {type: string}
+          headers:
+            Set-Cookie:
+              description: Cookie HttpOnly khi cấp phiên thành công.
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Yêu cầu gửi liên kết đặt lại mật khẩu
+      operationId: authRequestPasswordReset
+      description: Trả cùng thông báo tiếp nhận cho các email hợp lệ. Gửi liên kết chứa token một lần, có thời hạn,
+        tới tài khoản phù hợp.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/auth/services/authService.ts:728 (requestPasswordReset)']
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ForgotPasswordPayload'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/AuthActionSuccess'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '429': {$ref: '#/components/responses/TooManyRequestsError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Đăng nhập và xác định cổng của tài khoản
+      operationId: authLogin
+      description: Hai adapter gửi cùng identifier và password đến /auth/login. Tìm theo username hoặc email, bỏ
+        khoảng trắng ngoài và so khớp định danh không phân biệt hoa thường. Trả 200 với outcome phân nhánh. AUTHENTICATED
+        cấp phiên. Sai cổng trả PORTAL_REDIRECT_REQUIRED để giao diện chuyển cổng. Nhân sự cần đổi mật khẩu trả
+        PASSWORD_RESET_REQUIRED với challengeId trước khi cấp phiên. Backend hiện luôn chạy loginStudentPortal.
+        Đề xuất nhận diện cổng qua Origin của hai ứng dụng đã cấu hình hoặc một base URL riêng cho nhân sự. Frontend
+        hiện chưa gửi trường phân biệt cổng. Xác minh danh tính và quyền độc lập với Origin. rememberMe được backend
+        hỗ trợ, hai adapter hiện chỉ dùng lựa chọn này ở phía giao diện hoặc dùng mặc định.
+      x-backend-status: partial
+      x-frontend:
+      - frontent/apps/client-web/src/features/auth/services/authService.ts:445 (login)
+      - frontent/apps/staff-web/src/features/auth/adapters/httpAuthAdapter.ts:39 (login)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AuthLoginBody'}
+            example: {identifier: an.nguyen, password: MatKhauViDu19}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/AuthLoginResult'}
+                  message: {type: string}
+              examples:
+                hocVien:
+                  value:
+                    success: true
+                    data:
+                      outcome: AUTHENTICATED
+                      session:
+                        user:
+                          id: hv-01
+                          username: an.nguyen
+                          displayName: Nguyễn An
+                          email: an@example.org
+                          phone: 0901234567
+                          status: ACTIVE
+                          createdAt: '2026-01-15T02:00:00Z'
+                        accountType: STUDENT
+                        portal: CLIENT
+                        role: STUDENT
+                        permissions: []
+                        defaultLandingRoute: /student/dashboard
+                      accessToken: vi-du-token
+                chuyenCong:
+                  value:
+                    success: true
+                    data:
+                      outcome: PORTAL_REDIRECT_REQUIRED
+                      targetPortal: STAFF
+                      accountType: STAFF
+                      username: nv.an
+                      displayName: Nguyễn An
+                      message: Vui lòng đăng nhập cổng nhân sự.
+          headers:
+            Set-Cookie:
+              description: Cookie HttpOnly khi cấp phiên thành công.
+              schema: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Thu hồi phiên và xóa cookie
+      operationId: authLogout
+      description: Chấp nhận cả body {} và yêu cầu không có body. Thu hồi phiên nếu có và hết hạn cookie. Có thể
+        gọi lại.
+      x-backend-status: implemented
+      x-frontend:
+      - frontent/apps/client-web/src/features/auth/services/authService.ts:794 (logout)
+      - frontent/apps/staff-web/src/features/auth/adapters/httpAuthAdapter.ts:163 (logout)
+      security: []
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: object
+                    required: [loggedOut]
+                    properties:
+                      loggedOut: {type: boolean, const: true}
+                  message: {type: string}
+              example:
+                success: true
+                data: {loggedOut: true}
+                message: Đăng xuất thành công.
+          headers:
+            Set-Cookie:
+              description: Hết hạn cookie phiên.
+              schema: {type: string}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Khôi phục phiên và quyền hiện hành
+      operationId: authMe
+      description: Lấy danh tính từ phiên. Trả đúng portal, accountType, role và defaultLandingRoute. Nhân sự cần
+        thêm employee, roles, permissions và scopes theo từng quyền. Backend hiện chỉ dựng phiên CLIENT.
+      x-backend-status: partial
+      x-frontend:
+      - frontent/apps/client-web/src/features/auth/services/authService.ts:487 (login)
+      - frontent/apps/staff-web/src/features/auth/adapters/httpAuthAdapter.ts:85 (login)
+      - frontent/apps/staff-web/src/features/auth/adapters/httpAuthAdapter.ts:149 (getCurrentUser)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/UnifiedAuthMeResponseDto'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /auth/me/profile:
+    get:
+      tags: [Auth]
+      summary: Đọc tài khoản và hồ sơ của chính nhân sự
+      operationId: authGetMyProfileBundle
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/auth/adapters/httpAuthAdapter.ts:131 (getMyProfileBundle)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-portal: STAFF
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/StaffOwnProfileBundleDto'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    patch:
+      tags: [Auth]
+      summary: Cập nhật số điện thoại cá nhân
+      operationId: authUpdateOwnProfile
+      description: Chỉ cho chủ tài khoản sửa phone. Trả bundle có phiên mới để giao diện làm mới thông tin.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/auth/adapters/httpAuthAdapter.ts:137 (updateOwnProfile)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-portal: STAFF
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateOwnStaffProfileRequestDto'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/StaffOwnProfileBundleDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Đăng ký tài khoản học viên
+      operationId: authRegister
+      description: Tạo tài khoản STUDENT và hồ sơ theo giao dịch. Username/email trùng trả 409. Trả 201 với data.success,
+        data.message và data.user. Học viên đăng nhập sau khi đăng ký.
+      x-backend-status: implemented
+      x-frontend: ['frontent/apps/client-web/src/features/auth/services/authService.ts:667 (register)']
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AuthRegisterBody'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/RegistrationSuccess'}
+                  message: {type: string}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Đặt mật khẩu qua liên kết trong email
+      operationId: authResetPassword
+      description: Giao diện đọc token từ query của trang rồi gửi trong JSON. Server yêu cầu token còn hiệu lực,
+        xác nhận hai mật khẩu trùng nhau và tiêu thụ token khi đổi thành công. Thiếu hoặc sai token trả lỗi.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/auth/services/authService.ts:741 (resetPassword)']
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResetPasswordPayload'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/AuthActionSuccess'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '429': {$ref: '#/components/responses/TooManyRequestsError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ec_session_token
+      description: Tên cookie mặc định của Express, tùy chỉnh qua SESSION_COOKIE_NAME.
+    bearerAuth: {type: http, scheme: bearer, description: Token phiên do máy chủ cấp. Backend hiện dùng token ngẫu
+        nhiên dạng opaque.}
+    guestSession:
+      type: apiKey
+      in: cookie
+      name: ec_guest_session
+      description: Đề xuất cho luồng TOEIC ẩn danh. Cookie HttpOnly riêng từng trình duyệt, gắn với các lượt thuộc
+        khách đó.
+  responses:
+    BadRequestError:
+      description: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: BAD_REQUEST, message: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.}
+    UnauthorizedError:
+      description: Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: UNAUTHORIZED, message: 'Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.'}
+    ForbiddenError:
+      description: Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: FORBIDDEN, message: 'Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.'}
+    ConflictError:
+      description: Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: CONFLICT, message: 'Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.'}
+    ValidationError:
+      description: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+              details:
+              - {field: email, message: Email chưa đúng định dạng.}
+    TooManyRequestsError:
+      description: Vượt giới hạn tần suất của thao tác.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: TOO_MANY_REQUESTS, message: Vượt giới hạn tần suất của thao tác.}
+    InternalServerError:
+      description: Máy chủ không hoàn thành được yêu cầu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: INTERNAL_SERVER_ERROR, message: Máy chủ không hoàn thành được yêu cầu.}
+  schemas:
+    ApiErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success: {type: boolean, const: false}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+              - BAD_REQUEST
+              - UNAUTHORIZED
+              - FORBIDDEN
+              - NOT_FOUND
+              - CONFLICT
+              - VALIDATION_ERROR
+              - TOO_MANY_REQUESTS
+              - INTERNAL_SERVER_ERROR
+            message: {type: string}
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: {type: string}
+                  message: {type: string}
+    AuthActionSuccess:
+      type: object
+      required: [success, message]
+      properties:
+        success: {type: boolean, const: true}
+        message: {type: string}
+    AuthLoginBody:
+      type: object
+      required: [identifier, password]
+      properties:
+        identifier: {type: string, minLength: 1, maxLength: 255}
+        password: {type: string, format: password, minLength: 1, maxLength: 128, writeOnly: true}
+        rememberMe: {type: boolean, default: true}
+    AuthLoginResult:
+      oneOf:
+      - type: object
+        required: [outcome, session]
+        properties:
+          outcome: {type: string, const: AUTHENTICATED}
+          session: {$ref: '#/components/schemas/UnifiedAuthMeResponseDto'}
+          accessToken: {type: string}
+      - {$ref: '#/components/schemas/PortalRedirectRequirementDto'}
+      - type: object
+        required: [outcome, challengeId, userId, username, displayName, email, message]
+        properties:
+          outcome: {type: string, const: PASSWORD_RESET_REQUIRED}
+          challengeId: {type: string}
+          userId: {type: string}
+          username: {type: string}
+          displayName: {type: string}
+          email: {type: string}
+          message: {type: string}
+    AuthRegisterBody:
+      type: object
+      required: [fullName, username, email, phone, password]
+      properties:
+        fullName: {type: string, minLength: 2, maxLength: 150}
+        username: {type: string, pattern: '^[a-zA-Z0-9._-]{4,28}$'}
+        email: {type: string, format: email}
+        phone: {type: string, description: 'Sau khi loại khoảng trắng, đầu số 0 hoặc +84 theo sau bởi [35789] và
+            8 chữ số.'}
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+          pattern: ^(?=.*[a-zA-Z])(?=.*[0-9]).+$
+          writeOnly: true
+        confirmPassword: {type: string, format: password, description: Bằng password khi gửi., writeOnly: true}
+    AuthUser:
+      type: object
+      required:
+      - id
+      - username
+      - fullName
+      - email
+      - phone
+      - role
+      - accountType
+      - portal
+      - accountStatus
+      - defaultLandingRoute
+      - createdAt
+      properties:
+        id: {type: string}
+        username: {type: string}
+        fullName: {type: string}
+        email: {type: string}
+        phone: {type: string}
+        role: {type: string, const: student}
+        accountType: {type: string, const: STUDENT}
+        portal: {type: string, const: CLIENT}
+        accountStatus:
+          type: string
+          enum: [PENDING_ACTIVATION, ACTIVE, LOCKED, DISABLED, PASSWORD_RESET_REQUIRED]
+        defaultLandingRoute: {type: string}
+        avatarUrl: {type: string}
+        createdAt: {type: string}
+    AuthenticatedClientSessionDto:
+      type: object
+      required: [user, accountType, portal, role, permissions, defaultLandingRoute]
+      properties:
+        user:
+          type: object
+          required: [id, username, displayName, email, phone, status, createdAt]
+          properties:
+            id: {type: string}
+            username: {type: string}
+            displayName: {type: string}
+            email: {type: string}
+            phone: {type: string}
+            status:
+              type: string
+              enum: [PENDING_ACTIVATION, ACTIVE, LOCKED, DISABLED, PASSWORD_RESET_REQUIRED]
+            avatarUrl: {type: string}
+            createdAt: {type: string}
+            lastLoginAt:
+              anyOf:
+              - {type: 'null'}
+              - {type: string}
+        accountType: {type: string, const: STUDENT}
+        portal: {type: string, const: CLIENT}
+        role: {type: string, const: STUDENT}
+        permissions:
+          type: array
+          maxItems: 0
+          items: {}
+        defaultLandingRoute: {type: string}
+    AuthenticatedStaffSessionDto:
+      type: object
+      required: [user, accountType, portal, role, roles, employee, permissions, scopes, defaultLandingRoute]
+      properties:
+        user:
+          type: object
+          required: [id, username, displayName, email, status]
+          properties:
+            id: {type: string}
+            username: {type: string}
+            displayName: {type: string}
+            email: {type: string}
+            status:
+              type: string
+              enum: [PENDING_ACTIVATION, ACTIVE, LOCKED, DISABLED, PASSWORD_RESET_REQUIRED]
+            lastLoginAt:
+              anyOf:
+              - {type: 'null'}
+              - {type: string}
+        accountType: {type: string, const: STAFF}
+        portal: {type: string, const: STAFF}
+        role:
+          type: string
+          enum: [ADMIN, SALES, ACCOUNTANT, ACADEMIC, TEACHER]
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [ADMIN, SALES, ACCOUNTANT, ACADEMIC, TEACHER]
+        employee:
+          type: object
+          required: [id, employeeCode, profileType, phone, email, branchId, branchName, departmentId, departmentName,
+            status]
+          properties:
+            id: {type: string}
+            employeeCode: {type: string}
+            profileType:
+              type: string
+              enum: [TEACHER, EMPLOYEE]
+            phone: {type: string}
+            email: {type: string}
+            branchId: {type: string}
+            branchName: {type: string}
+            departmentId: {type: string}
+            departmentName: {type: string}
+            jobTitle: {type: string}
+            status:
+              type: string
+              enum: [ACTIVE, INACTIVE]
+        permissions:
+          type: array
+          items: {$ref: '#/components/schemas/PermissionCode'}
+        scopes:
+          type: object
+          propertyNames: {$ref: '#/components/schemas/PermissionCode'}
+          additionalProperties: {$ref: '#/components/schemas/PermissionScopeGrant'}
+        defaultLandingRoute: {type: string}
+    ChangePasswordPayload:
+      type: object
+      required: [currentPassword, newPassword, confirmPassword]
+      properties:
+        currentPassword: {type: string, format: password, writeOnly: true}
+        newPassword: {type: string, format: password, writeOnly: true}
+        confirmPassword: {type: string, format: password, writeOnly: true}
+    CompleteFirstLoginPasswordRequestDto:
+      type: object
+      required: [challengeId, currentPassword, newPassword, confirmPassword]
+      properties:
+        challengeId: {type: string}
+        currentPassword: {type: string, format: password, writeOnly: true}
+        newPassword:
+          type: string
+          format: password
+          minLength: 8
+          description: Có chữ hoa, chữ thường, số và ký tự đặc biệt.
+          writeOnly: true
+        confirmPassword: {type: string, format: password, writeOnly: true}
+    ForgotPasswordPayload:
+      type: object
+      required: [email]
+      properties:
+        email: {type: string, format: email}
+    PermissionCode:
+      type: string
+      enum:
+      - dashboard.view
+      - accounts.view
+      - accounts.create
+      - accounts.update
+      - accounts.lock
+      - accounts.reset_password
+      - accounts.grant_admin
+      - roles.view
+      - courses.view
+      - courses.create
+      - courses.update
+      - courses.publish
+      - tuition.view
+      - tuition.create
+      - tuition.update
+      - training.view
+      - center_info.view
+      - center_info.update
+      - branches.view
+      - branches.create
+      - branches.update
+      - news.view
+      - news.create
+      - news.update
+      - news.publish
+      - jobs.view
+      - jobs.create
+      - jobs.update
+      - jobs.publish
+      - achievements.view
+      - achievements.create
+      - achievements.update
+      - achievements.publish
+      - materials.view
+      - materials.create
+      - materials.update
+      - materials.publish
+      - study_zone.view
+      - study_zone.create
+      - study_zone.update
+      - study_zone.publish
+      - tests.view
+      - tests.create
+      - tests.update
+      - tests.publish
+      - toeic_config.view
+      - toeic_config.create
+      - toeic_config.update
+      - toeic_config.activate
+      - reports.view
+      - sales.dashboard.view
+      - sales.leads.view
+      - sales.leads.create
+      - sales.leads.update
+      - sales.leads.reopen
+      - sales.consultations.view
+      - sales.consultations.create
+      - sales.followups.view
+      - sales.followups.create
+      - sales.followups.update
+      - sales.courses.view
+      - sales.classes.view
+      - sales.registrations.view
+      - sales.registrations.create
+      - sales.registrations.update
+      - sales.registrations.review
+      - finance.dashboard.view
+      - finance.receivables.view
+      - finance.receivables.create
+      - finance.payments.view
+      - finance.payments.create
+      - finance.payments.update
+      - finance.transactions.view
+      - finance.receipts.view
+      - finance.receipts.create
+      - finance.refunds.view
+      - finance.refunds.create
+      - finance.refunds.approve
+      - finance.reports.view
+      - academic.dashboard.view
+      - students.view
+      - students.create
+      - students.update
+      - classes.view
+      - classes.create
+      - classes.update
+      - classes.assign_students
+      - classes.transfer_students
+      - class-placement.view
+      - class-placement.assign
+      - student-status.view
+      - student-status.manage
+      - course-content.view
+      - course-content.update
+      - teacher.dashboard.view
+      - teacher.classes.view
+      - teacher.schedule.view
+      - teacher.schedule.request
+      - teaching-plan.view
+      - teaching-plan.update
+      - attendance.view
+      - attendance.create
+      - attendance.update
+      - assignments.view
+      - assignments.create
+      - assignments.update
+      - assignments.close
+      - assignments.grade
+      - grades.view
+      - grades.create
+      - grades.update
+    PermissionScopeGrant:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [OWN, TEAM, BRANCH, ALL]
+        scopeIds:
+          type: array
+          items: {type: string}
+    PortalRedirectRequirementDto:
+      type: object
+      required: [outcome, accountType, targetPortal, username, displayName, message]
+      properties:
+        outcome: {type: string, const: PORTAL_REDIRECT_REQUIRED}
+        accountType:
+          type: string
+          enum: [STUDENT, STAFF]
+        targetPortal:
+          type: string
+          enum: [STAFF, CLIENT]
+        username: {type: string}
+        displayName: {type: string}
+        message: {type: string}
+    RegistrationSuccess:
+      type: object
+      required: [success, message, user]
+      properties:
+        success: {type: boolean, const: true}
+        message: {type: string}
+        user: {$ref: '#/components/schemas/AuthUser'}
+    ResetPasswordPayload:
+      type: object
+      required: [token, newPassword, confirmPassword]
+      properties:
+        token: {type: string, minLength: 1}
+        newPassword: {type: string, format: password, writeOnly: true}
+        confirmPassword: {type: string, format: password, writeOnly: true}
+    StaffEmployeeProfileDto:
+      type: object
+      required:
+      - id
+      - userId
+      - employeeCode
+      - fullName
+      - phone
+      - email
+      - profileType
+      - branchId
+      - branchName
+      - departmentId
+      - departmentName
+      - status
+      properties:
+        id: {type: string}
+        userId: {type: string}
+        employeeCode: {type: string}
+        fullName: {type: string}
+        phone: {type: string}
+        email: {type: string}
+        profileType:
+          type: string
+          enum: [EMPLOYEE, TEACHER]
+        branchId: {type: string}
+        branchName: {type: string}
+        departmentId: {type: string}
+        departmentName: {type: string}
+        jobTitle: {type: string}
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+        verifiedToeicScore: {type: number}
+        specializations:
+          type: array
+          items: {type: string}
+        assignedClassCodes:
+          type: array
+          items: {type: string}
+    StaffOwnProfileBundleDto:
+      type: object
+      required: [account, employee, session]
+      properties:
+        account: {$ref: '#/components/schemas/StaffUserAccountDto'}
+        employee: {$ref: '#/components/schemas/StaffEmployeeProfileDto'}
+        session: {$ref: '#/components/schemas/AuthenticatedStaffSessionDto'}
+    StaffUserAccountDto:
+      type: object
+      required: [id, username, email, accountType, status, provisioningMethod, mustChangePassword, createdAt, updatedAt]
+      properties:
+        id: {type: string}
+        username: {type: string}
+        email: {type: string}
+        accountType:
+          type: string
+          enum: [STUDENT, STAFF]
+        status:
+          type: string
+          enum: [PASSWORD_RESET_REQUIRED, PENDING_ACTIVATION, ACTIVE, LOCKED, DISABLED]
+        provisioningMethod:
+          type: string
+          enum: [INVITE_LINK, TEMPORARY_PASSWORD]
+        mustChangePassword: {type: boolean}
+        invitationSentAt: {type: string}
+        lastLoginAt:
+          anyOf:
+          - {type: 'null'}
+          - {type: string}
+        createdAt: {type: string}
+        updatedAt: {type: string}
+    UnifiedAuthMeResponseDto:
+      anyOf:
+      - {$ref: '#/components/schemas/AuthenticatedStaffSessionDto'}
+      - {$ref: '#/components/schemas/AuthenticatedClientSessionDto'}
+    UpdateOwnStaffProfileRequestDto:
+      type: object
+      required: [phone]
+      properties:
+        phone: {type: string}

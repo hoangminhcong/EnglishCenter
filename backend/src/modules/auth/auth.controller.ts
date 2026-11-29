@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { staffOrigins } from '../../config/env.ts';
 import { AppError } from '../../shared/errors/app-error.js';
 import { extractRequestToken } from '../../shared/middlewares/auth.middleware.js';
 import {
@@ -12,12 +13,13 @@ import * as authService from './auth.service.js';
 export async function login(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const body = req.body as LoginBody;
-    const result = await authService.loginStudentPortal(body, {
+    const portal = staffOrigins.includes(req.header('origin') ?? '') ? 'STAFF' : 'CLIENT';
+    const result = await authService.login(body, portal, {
       ipAddress: req.ip,
       userAgent: req.header('user-agent'),
     });
 
-    if (result.kind === 'portal_redirect') {
+    if (result.kind !== 'authenticated') {
       clearSessionCookie(res);
       sendSuccess(res, result.data, result.data.outcome);
       return;
@@ -56,11 +58,44 @@ export async function me(req: Request, res: Response, next: NextFunction): Promi
     if (!req.auth) {
       throw AppError.unauthorized();
     }
-    const session = authService.getStudentMeSession(req.auth);
+    const session = authService.getMe(req.auth);
     sendSuccess(res, session, 'Khôi phục phiên đăng nhập thành công.');
   } catch (err) {
     next(err);
   }
+}
+
+// Express 5 forwards rejected async handlers to the shared error handler.
+export async function myProfile(req: Request, res: Response) {
+  if (req.auth?.accountType !== 'STAFF') throw AppError.forbidden();
+  sendSuccess(res, await authService.getStaffBundle(req.auth.userId));
+}
+
+export async function updateProfile(req: Request, res: Response) {
+  if (!req.auth) throw AppError.unauthorized();
+  sendSuccess(res, await authService.updateStaffProfile(req.auth, req.body.phone));
+}
+
+export async function firstLogin(req: Request, res: Response) {
+  const result = await authService.completeFirstLogin(req.body, { ipAddress: req.ip, userAgent: req.header('user-agent') });
+  setSessionCookie(res, result.rawToken, result.cookieMaxAgeMs);
+  sendSuccess(res, { session: result.data.session, accessToken: result.rawToken });
+}
+
+export async function changePassword(req: Request, res: Response) {
+  if (!req.auth) throw AppError.unauthorized();
+  await authService.changePassword(req.auth, req.body);
+  sendSuccess(res, { success: true, message: 'Đổi mật khẩu thành công.' });
+}
+
+export async function resetPassword(req: Request, res: Response) {
+  await authService.resetPassword(req.body);
+  sendSuccess(res, { success: true, message: 'Đặt lại mật khẩu thành công.' });
+}
+
+export async function forgotPassword(req: Request, res: Response) {
+  await authService.forgotPassword(req.body.email);
+  sendSuccess(res, { success: true, message: 'Nếu email phù hợp, hướng dẫn đặt lại mật khẩu sẽ được gửi tới hộp thư.' });
 }
 
 export async function logout(req: Request, res: Response, next: NextFunction): Promise<void> {

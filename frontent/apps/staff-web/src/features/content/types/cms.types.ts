@@ -24,6 +24,8 @@ export interface ManagedBranchRecord {
   displayOrder: number
 }
 
+export type BranchOption = Pick<ManagedBranchRecord, 'id' | 'name' | 'shortLabel' | 'studyMode' | 'address' | 'isActive'>
+
 export type NewsPublishStatus = 'draft' | 'scheduled' | 'published' | 'hidden' | 'archived'
 
 export type StructuredContentBlock =

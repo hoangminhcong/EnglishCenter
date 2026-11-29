@@ -60,8 +60,8 @@ export function AcademicClassesPage() {
   const [editingId, setEditingId] = useState<string | undefined>(undefined)
   const [classCode, setClassCode] = useState('')
   const [className, setClassName] = useState('')
-  const [courseId, setCourseId] = useState('foundation-toeic')
-  const [branchId, setBranchId] = useState('cs-ha-dong')
+  const [courseId, setCourseId] = useState('')
+  const [branchId, setBranchId] = useState('')
   const [studyMode, setStudyMode] = useState<'Offline' | 'Online'>('Offline')
   const [startDate, setStartDate] = useState(todayYmdVn)
   const [endDate, setEndDate] = useState('')
@@ -96,27 +96,19 @@ export function AcademicClassesPage() {
   })
 
   const { data: courses = [] } = useQuery({
-    queryKey: ['staff', 'courses'],
-    queryFn: () => coursesApi.listCourses(),
+    queryKey: ['staff', 'courses', 'lookup'],
+    queryFn: () => coursesApi.listLookup(),
   })
 
   const { data: branches = [] } = useQuery({
-    queryKey: ['staff', 'cms', 'branches'],
-    queryFn: () => cmsApi.listBranches(),
+    queryKey: ['staff', 'branches', 'active'],
+    queryFn: () => cmsApi.listActiveBranches(),
   })
 
-  const { data: accounts = [] } = useQuery({
-    queryKey: ['staff', 'accounts'],
-    queryFn: () => accountsApi.listAccounts(),
+  const { data: activeTeachers = [] } = useQuery({
+    queryKey: ['staff', 'staff-options', 'teachers', actor.userId],
+    queryFn: () => accountsApi.listStaffOptions('teachers'),
   })
-
-  const activeTeachers = useMemo(
-    () =>
-      accounts.filter(
-        (a) => (a.category === 'TEACHER' || a.roles.includes('TEACHER')) && a.status === 'active',
-      ),
-    [accounts],
-  )
 
   const filteredAndSortedClasses = useMemo(() => {
     const list = classes.filter((c) => {
@@ -227,8 +219,8 @@ export function AcademicClassesPage() {
     setEditingId(undefined)
     setClassCode('')
     setClassName('')
-    setCourseId('foundation-toeic')
-    setBranchId('cs-ha-dong')
+    setCourseId(courses[0]?.id ?? '')
+    setBranchId(branches[0]?.id ?? '')
     setStudyMode('Offline')
     setStartDate(todayYmdVn)
     setEndDate('')
@@ -687,7 +679,7 @@ export function AcademicClassesPage() {
             <InputField
               id="cls-end-date"
               type="date"
-              label="Ngày kết thúc dự kiến"
+              label="Xếp buổi đến hết ngày"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
             />
@@ -747,7 +739,7 @@ export function AcademicClassesPage() {
                 { value: '', label: '— Chưa phân công (Cho phép GV gửi nguyện vọng) —' },
                 ...activeTeachers.map((t) => ({
                   value: t.id,
-                  label: `${t.teacherProfile?.fullName ?? t.email} (${t.teacherProfile?.teacherCode ?? 'GV'})`,
+                  label: `${t.fullName} (${t.employeeCode})`,
                 })),
               ]}
             />

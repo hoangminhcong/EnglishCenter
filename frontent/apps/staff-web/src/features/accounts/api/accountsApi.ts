@@ -206,6 +206,22 @@ export function getProfileCodeForAccount(record: ManagedAccountRecord): string {
 }
 
 export const accountsApi = {
+  async listStaffOptions(kind: 'sales' | 'teachers'): Promise<{
+    id: string; fullName: string; employeeCode: string; branchName: string
+  }[]> {
+    if (!USE_STAFF_MOCK_API) return staffHttpClient.get(STAFF_API_ENDPOINTS.staffUsers.lookup(kind))
+    const role = kind === 'sales' ? 'SALES' : 'TEACHER'
+    return buildAllManagedAccountsFromStore()
+      .filter(account => account.status === 'active' && (account.roles.includes(role) ||
+        (kind === 'teachers' && account.category === 'TEACHER')))
+      .map(account => ({
+        id: account.id,
+        fullName: getDisplayNameForAccount(account),
+        employeeCode: getProfileCodeForAccount(account),
+        branchName: account.staffProfile?.branchName ?? '',
+      }))
+  },
+
   async listAccounts(): Promise<ManagedAccountRecord[]> {
     if (!USE_STAFF_MOCK_API) {
       return staffHttpClient.get<ManagedAccountRecord[]>(STAFF_API_ENDPOINTS.staffUsers.list)

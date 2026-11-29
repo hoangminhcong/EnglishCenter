@@ -1,0 +1,1076 @@
+openapi: 3.1.0
+info:
+  title: English Center — 10. Học vụ và nguyện vọng nhận lớp
+  version: 1.1.0
+  description: |-
+    Hợp đồng triển khai rút từ nhánh HTTP của hai ứng dụng trong frontent/apps, kiểu TypeScript mà từng adapter đọc, và router Express trong backend/src. Tra theo tag, sau đó xem parameters, requestBody và responses của từng thao tác.
+
+    Base path /api/v1. Dữ liệu JSON dạng camelCase. Mã trạng thái nghiệp vụ phân biệt hoa thường theo từng schema. ID là chuỗi opaque trên HTTP. Trả tiền VND bằng số nguyên JSON, ngày nghiệp vụ YYYY-MM-DD theo Asia/Ho_Chi_Minh và thời điểm bằng ISO 8601 có múi giờ.
+
+    Phản hồi thành công có {success:true,data,message?}. Client bóc data đúng một lần. Danh sách khai báo array cần trả data là mảng, kể cả khi rỗng. Nhiều bảng lọc và phân trang trong trình duyệt. Endpoint trả bundle phải giữ nguyên các trường tổng hợp. Lệnh 204 có body rỗng.
+
+    x-backend-status phân biệt implemented (đã gắn router), partial (mới hỗ trợ học viên) và planned (cần xây). x-frontend trỏ tới nơi gọi trong repo. Hai GET ghi contract-only được giữ từ đặc tả cũ cho đồng bộ CMS. Mã HTTP và RBAC cho phần planned là hợp đồng đề xuất để triển khai.
+
+    Với nhân sự, áp dụng permission và scope theo phiên, gồm OWN, TEAM, BRANCH hoặc ALL. x-permissions-any liệt kê các quyền có thể mở thao tác. Các điều kiện theo trạng thái được ghi tại description. Xác thực lại dữ liệu tham chiếu, chủ sở hữu, danh tính người thao tác và giờ hệ thống tại server. Khi ID cùng xuất hiện ở URL và body, yêu cầu chúng khớp.
+servers:
+- {url: /api/v1, description: Cùng origin hoặc qua reverse proxy}
+- {url: 'http://127.0.0.1:3000/api/v1', description: Express local theo cấu hình mặc định}
+x-implementation-phase:
+  number: 10
+  dependsOn: [01-auth.yaml, 03-staff-accounts.yaml, 06-class-syllabus.yaml, 08-academic-enrollment.yaml, 09-accounting.yaml]
+  notes:
+  - Đơn học vụ từ cả học viên và giáo vụ; duyệt và hoàn tất bảo lưu/quay lại/chuyển lớp/học lại; nguyện vọng nhận
+    lớp từ giảng viên, hủy, giáo vụ xét duyệt.
+  - Dùng chung service chuyển lớp/ghi danh từ 08; phối hợp với Accounting nếu thay đổi có liên kết học phí. Không
+    làm lại nghiệp vụ chuyển lớp.
+  - Hoàn thành GET chi tiết lớp và dashboard Academic do đã có roster, transfer history, tuyển sinh và teaching
+    requests.
+  - 'Nghiệm thu: hai chiều tạo/duyệt yêu cầu và hiệu lực thay đổi đúng một lần; giảng viên không tự duyệt nguyện
+    vọng.'
+  sourceOfTruth: openapi.yaml (v1.1.0). File này là bản trích xuất; giữ nguyên hợp đồng từng operation.
+  commonRules: Đọc 00-IMPLEMENTATION-ORDER.md, AGENTS.md, tiến độ và code/schema/migration có liên quan. Không tái
+    tạo shared code; test theo contract/RBAC/scope.
+tags:
+- name: StudentPortal
+  description: Các màn /student/* dùng hai tổng quan của chính học viên và hai lệnh ghi. Backend ghép dữ liệu theo
+    ghi danh và lớp, kể cả khi chưa xếp lớp.
+- name: Academic
+  description: Quản lý hồ sơ, lớp, ghi danh, xếp lớp, yêu cầu học vụ, giáo trình và duyệt nguyện vọng giảng viên.
+- name: Teacher
+  description: Giảng viên làm việc trong phạm vi lớp phụ trách, ngoại trừ danh sách lớp mở nhận nguyện vọng. Kiểm
+    tra quan hệ lớp → buổi → học viên trước mỗi lần ghi.
+paths:
+  /support-requests:
+    post:
+      tags: [StudentPortal]
+      summary: Gửi đơn học vụ của học viên
+      operationId: studentPortalCreateSupportRequest
+      description: Lấy studentId từ phiên. Chuyển yêu cầu sang danh sách giáo vụ, trả mã và trạng thái để học viên
+        theo dõi.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/client-web/src/features/student-portal/repositories/studentPortal.repository.ts:308
+          (createSupportRequest)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-portal: CLIENT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateSupportRequestInput'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/SupportRequestRecord'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/academic/classes/{id}:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    get:
+      tags: [Academic]
+      summary: Xem hồ sơ lớp và danh sách ghi danh
+      operationId: academicAcademicClassDetail
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:779 (getClassDetail)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [classes.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/AcademicClassDetailBundle'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/academic/dashboard:
+    get:
+      tags: [Academic]
+      summary: Xem tình hình học vụ trong ngày
+      operationId: academicAcademicDashboard
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:347 (getDashboardData)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [academic.dashboard.view]
+      parameters:
+      - in: query
+        name: today
+        required: false
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/AcademicDashboardData'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/academic/student-requests:
+    get:
+      tags: [Academic]
+      summary: Liệt kê yêu cầu học vụ
+      operationId: academicListAcademicRequests
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:1926 (listAcademicRequests)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [student-status.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/StudentAcademicRequestDto'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+    post:
+      tags: [Academic]
+      summary: Lập yêu cầu học vụ cho học viên
+      operationId: academicCreateAcademicRequest
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:1950 (createAcademicRequest)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [student-status.manage]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AcademicCreateAcademicRequestBody'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/StudentAcademicRequestDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/academic/student-requests/{id}/status:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [Academic]
+      summary: Xét duyệt và hoàn tất đơn học vụ
+      operationId: academicTransitionAcademicRequest
+      description: Pending → Reviewing/Approved/Rejected/Cancelled. Reviewing → Approved/Rejected/Cancelled. Approved
+        → Completed/Cancelled. Từ chối cần lý do. Khi hoàn tất áp dụng bảo lưu, quay lại, chuyển lớp hoặc học lại
+        đúng một lần.
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:2114 (transitionAcademicRequest)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [student-status.manage]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AcademicTransitionAcademicRequestBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/StudentAcademicRequestDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/academic/teaching-requests:
+    get:
+      tags: [Academic]
+      summary: Liệt kê nguyện vọng nhận lớp của giảng viên
+      operationId: academicListAllTeachingRequests
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:1391 (listAllTeachingRequests)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [classes.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/TeachingScheduleRequestDto'}
+                  message: {type: string}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/academic/teaching-requests/{id}/review:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [Academic]
+      summary: Duyệt hoặc từ chối nguyện vọng nhận lớp
+      operationId: academicReviewTeachingRequest
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/academic/services/academicApi.ts:1416 (reviewTeachingRequest)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [classes.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AcademicReviewTeachingRequestBody'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/TeachingScheduleRequestDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/teacher/teaching-requests:
+    post:
+      tags: [Teacher]
+      summary: Đăng ký nguyện vọng nhận lớp
+      operationId: teacherSubmitTeachingRequest
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/teacher/services/teacherApi.ts:1816 (submitTeachingRequest)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [teacher.schedule.request]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TeacherSubmitTeachingRequestBody'}
+      responses:
+        '201':
+          description: Tạo thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/TeachingScheduleRequestDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/teacher/teaching-requests/{id}/cancel:
+    parameters:
+    - in: path
+      name: id
+      required: true
+      schema: {type: string, minLength: 1}
+    post:
+      tags: [Teacher]
+      summary: Hủy nguyện vọng nhận lớp
+      operationId: teacherCancelTeachingRequest
+      x-backend-status: planned
+      x-frontend: ['frontent/apps/staff-web/src/features/teacher/services/teacherApi.ts:1882 (cancelTeachingRequest)']
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      x-permissions-any: [teacher.schedule.request]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/TeachingScheduleRequestDto'}
+                  message: {type: string}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '500': {$ref: '#/components/responses/InternalServerError'}
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ec_session_token
+      description: Tên cookie mặc định của Express, tùy chỉnh qua SESSION_COOKIE_NAME.
+    bearerAuth: {type: http, scheme: bearer, description: Token phiên do máy chủ cấp. Backend hiện dùng token ngẫu
+        nhiên dạng opaque.}
+    guestSession:
+      type: apiKey
+      in: cookie
+      name: ec_guest_session
+      description: Đề xuất cho luồng TOEIC ẩn danh. Cookie HttpOnly riêng từng trình duyệt, gắn với các lượt thuộc
+        khách đó.
+  responses:
+    BadRequestError:
+      description: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: BAD_REQUEST, message: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.}
+    UnauthorizedError:
+      description: Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: UNAUTHORIZED, message: 'Chưa xác thực, hết phiên hoặc thông tin đăng nhập sai.'}
+    ForbiddenError:
+      description: Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: FORBIDDEN, message: 'Tài khoản bị chặn, thiếu quyền hoặc ngoài phạm vi dữ liệu.'}
+    NotFoundError:
+      description: Không tìm thấy tài nguyên trong phạm vi được xem.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: NOT_FOUND, message: Không tìm thấy tài nguyên trong phạm vi được xem.}
+    ConflictError:
+      description: Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: CONFLICT, message: 'Trùng định danh, xung đột trạng thái hoặc tài nguyên đã thay đổi.'}
+    ValidationError:
+      description: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Dữ liệu không hợp lệ. error.details chỉ ra các trường cần sửa.
+              details:
+              - {field: email, message: Email chưa đúng định dạng.}
+    InternalServerError:
+      description: Máy chủ không hoàn thành được yêu cầu.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiErrorResponse'}
+          example:
+            success: false
+            error: {code: INTERNAL_SERVER_ERROR, message: Máy chủ không hoàn thành được yêu cầu.}
+  schemas:
+    AcademicClassDetailBundle:
+      type: object
+      required: [classInfo, roster, transferHistory, teachingRequests]
+      properties:
+        classInfo: {$ref: '#/components/schemas/EnrichedAcademicClassItem'}
+        roster:
+          type: array
+          items:
+            type: object
+            required: [enrollment, student]
+            properties:
+              enrollment: {$ref: '#/components/schemas/StudentEnrollmentRecordDto'}
+              student: {$ref: '#/components/schemas/AcademicStudentDto'}
+        transferHistory:
+          type: array
+          items: {$ref: '#/components/schemas/ClassTransferHistoryDto'}
+        teachingRequests:
+          type: array
+          items: {$ref: '#/components/schemas/TeachingScheduleRequestDto'}
+    AcademicCreateAcademicRequestBody:
+      type: object
+      required: [studentId, requestType, reason, detailNote, effectiveDate]
+      properties:
+        studentId: {type: string}
+        requestType:
+          type: string
+          enum: [hold, resume, transfer, retake]
+        targetClassId: {type: string}
+        reason: {type: string}
+        detailNote: {type: string}
+        effectiveDate: {type: string}
+        holdUntilDate: {type: string}
+    AcademicDashboardData:
+      type: object
+      required:
+      - kpis
+      - waitingPlacementItems
+      - upcomingClasses
+      - nearCapacityClasses
+      - pendingRequests
+      - pendingTeachingRequestsCount
+      - pendingSalesRegistrationsCount
+      - recentActivities
+      properties:
+        kpis:
+          type: object
+          required:
+          - totalStudentsCount
+          - studyingStudentsCount
+          - activeClassesCount
+          - totalClassesCount
+          - waitingPlacementCount
+          - holdStudentsCount
+          - completedStudentsCount
+          - droppedStudentsCount
+          - droppedOrCompletedCount
+          - pendingRequestsCount
+          - pendingSalesRegistrationsCount
+          - upcomingClassesCount
+          properties:
+            totalStudentsCount: {type: number}
+            studyingStudentsCount: {type: number}
+            activeClassesCount: {type: number}
+            totalClassesCount: {type: number}
+            waitingPlacementCount: {type: number}
+            holdStudentsCount: {type: number}
+            completedStudentsCount: {type: number}
+            droppedStudentsCount: {type: number}
+            droppedOrCompletedCount: {type: number}
+            pendingRequestsCount: {type: number}
+            pendingSalesRegistrationsCount: {type: number}
+            upcomingClassesCount: {type: number}
+        waitingPlacementItems:
+          type: array
+          items: {$ref: '#/components/schemas/PlacementQueueCandidate'}
+        upcomingClasses:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - classCode
+            - className
+            - courseId
+            - branchId
+            - studyMode
+            - startDate
+            - studyDays
+            - startTime
+            - endTime
+            - status
+            - isPublishedOnWeb
+            - courseName
+            - branchName
+            properties:
+              id: {type: string}
+              classCode: {type: string}
+              className: {type: string}
+              courseId: {type: string}
+              branchId: {type: string}
+              studyMode:
+                type: string
+                enum: [Offline, Online]
+              classTypeLabel: {type: string}
+              startDate: {type: string}
+              startDateDisplay: {type: string}
+              endDate: {type: string}
+              studyDays: {type: string}
+              startTime: {type: string}
+              endTime: {type: string}
+              teacherId: {type: string}
+              teacherName: {type: string}
+              roomLabel: {type: string}
+              maxStudents: {type: number}
+              enrolledStudents: {type: number}
+              registrationDeadline: {type: string}
+              status:
+                type: string
+                enum: [ongoing, upcoming, completed, open, full, cancelled]
+              isPublishedOnWeb: {type: boolean}
+              courseName: {type: string}
+              branchName: {type: string}
+        nearCapacityClasses:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - classCode
+            - className
+            - courseId
+            - branchId
+            - studyMode
+            - startDate
+            - studyDays
+            - startTime
+            - endTime
+            - status
+            - isPublishedOnWeb
+            - courseName
+            - branchName
+            - remainingSeats
+            properties:
+              id: {type: string}
+              classCode: {type: string}
+              className: {type: string}
+              courseId: {type: string}
+              branchId: {type: string}
+              studyMode:
+                type: string
+                enum: [Offline, Online]
+              classTypeLabel: {type: string}
+              startDate: {type: string}
+              startDateDisplay: {type: string}
+              endDate: {type: string}
+              studyDays: {type: string}
+              startTime: {type: string}
+              endTime: {type: string}
+              teacherId: {type: string}
+              teacherName: {type: string}
+              roomLabel: {type: string}
+              maxStudents: {type: number}
+              enrolledStudents: {type: number}
+              registrationDeadline: {type: string}
+              status:
+                type: string
+                enum: [ongoing, upcoming, completed, open, full, cancelled]
+              isPublishedOnWeb: {type: boolean}
+              courseName: {type: string}
+              branchName: {type: string}
+              remainingSeats: {type: number}
+        pendingRequests:
+          type: array
+          items: {$ref: '#/components/schemas/StudentAcademicRequestDto'}
+        pendingTeachingRequestsCount: {type: number}
+        pendingSalesRegistrationsCount: {type: number}
+        recentActivities:
+          type: array
+          items:
+            type: object
+            required: [id, occurredAt, actorName, summary]
+            properties:
+              id: {type: string}
+              occurredAt: {type: string}
+              actorName: {type: string}
+              summary: {type: string}
+    AcademicReviewTeachingRequestBody:
+      type: object
+      required: [requestId, decision]
+      properties:
+        requestId: {type: string}
+        decision:
+          type: string
+          enum: [Approved, Rejected]
+        reviewNote: {type: string}
+    AcademicStudentDto:
+      type: object
+      required:
+      - id
+      - studentCode
+      - fullName
+      - phone
+      - branchId
+      - branchName
+      - entryScore
+      - goalScore
+      - learningStatus
+      - createdAt
+      - updatedAt
+      properties:
+        id: {type: string}
+        userAccountId: {type: string}
+        studentCode: {type: string}
+        fullName: {type: string}
+        phone: {type: string}
+        email: {type: string}
+        dateOfBirth: {type: string}
+        schoolOrWork: {type: string}
+        branchId: {type: string}
+        branchName: {type: string}
+        currentCourseId: {type: string}
+        currentCourseName: {type: string}
+        currentClassId: {type: string}
+        currentClassCode: {type: string}
+        entryScore:
+          type: object
+          required: [lc, rc, total]
+          properties:
+            lc: {type: number}
+            rc: {type: number}
+            total: {type: number}
+        goalScore:
+          type: object
+          required: [lc, rc, total]
+          properties:
+            lc: {type: number}
+            rc: {type: number}
+            total: {type: number}
+        commitmentSummary:
+          type: object
+          required: [advisedOutcomeLabel, conditionsText]
+          properties:
+            advisedOutcomeLabel: {type: string}
+            conditionsText: {type: string}
+            sourceRegistrationCode: {type: string}
+        learningStatus:
+          type: string
+          enum: [completed, hold, waiting_placement, studying, dropped]
+        expectedStartMonth: {type: string}
+        sourceRegistrationId: {type: string}
+        note: {type: string}
+        createdAt: {type: string}
+        updatedAt: {type: string}
+    AcademicTransitionAcademicRequestBody:
+      type: object
+      required: [requestId, toStatus]
+      properties:
+        requestId: {type: string}
+        toStatus:
+          type: string
+          enum: [Completed, Cancelled, Reviewing, Approved, Rejected, Pending]
+        resolutionNote: {type: string}
+        targetClassId: {type: string}
+    ApiErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success: {type: boolean, const: false}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+              - BAD_REQUEST
+              - UNAUTHORIZED
+              - FORBIDDEN
+              - NOT_FOUND
+              - CONFLICT
+              - VALIDATION_ERROR
+              - TOO_MANY_REQUESTS
+              - INTERNAL_SERVER_ERROR
+            message: {type: string}
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: {type: string}
+                  message: {type: string}
+    ClassTransferHistoryDto:
+      type: object
+      required:
+      - id
+      - studentId
+      - studentName
+      - studentCode
+      - fromClassId
+      - fromClassCode
+      - toClassId
+      - toClassCode
+      - courseId
+      - reason
+      - transferredByUserId
+      - transferredByName
+      - transferredAt
+      properties:
+        id: {type: string}
+        studentId: {type: string}
+        studentName: {type: string}
+        studentCode: {type: string}
+        fromClassId: {type: string}
+        fromClassCode: {type: string}
+        toClassId: {type: string}
+        toClassCode: {type: string}
+        courseId: {type: string}
+        reason: {type: string}
+        transferredByUserId: {type: string}
+        transferredByName: {type: string}
+        transferredAt: {type: string}
+    CreateSupportRequestInput:
+      type: object
+      required: [type, reason, content]
+      properties:
+        type:
+          type: string
+          enum: [hold, transfer, retake, resume]
+        reason: {type: string}
+        content: {type: string}
+        effectiveDate: {type: string}
+        holdUntilDate: {type: string}
+        contact: {type: string}
+    EnrichedAcademicClassItem:
+      type: object
+      required:
+      - courseName
+      - branchName
+      - remainingSeats
+      - id
+      - classCode
+      - className
+      - courseId
+      - branchId
+      - studyMode
+      - startDate
+      - studyDays
+      - startTime
+      - endTime
+      - status
+      - isPublishedOnWeb
+      properties:
+        courseName: {type: string}
+        branchName: {type: string}
+        remainingSeats:
+          anyOf:
+          - {type: 'null'}
+          - {type: number}
+        id: {type: string}
+        classCode: {type: string}
+        className: {type: string}
+        courseId: {type: string}
+        branchId: {type: string}
+        studyMode:
+          type: string
+          enum: [Offline, Online]
+        classTypeLabel: {type: string}
+        startDate: {type: string}
+        startDateDisplay: {type: string}
+        endDate: {type: string}
+        studyDays: {type: string}
+        startTime: {type: string}
+        endTime: {type: string}
+        teacherId: {type: string}
+        teacherName: {type: string}
+        roomLabel: {type: string}
+        maxStudents: {type: number}
+        enrolledStudents: {type: number}
+        registrationDeadline: {type: string}
+        status:
+          type: string
+          enum: [ongoing, upcoming, completed, open, full, cancelled]
+        isPublishedOnWeb: {type: boolean}
+    PlacementContactLogDto:
+      type: object
+      required: [id, targetKey, studentOrLeadName, phone, contactedAt, contactedByUserId, contactedByName, resultSummary]
+      properties:
+        id: {type: string}
+        targetKey: {type: string}
+        studentOrLeadName: {type: string}
+        phone: {type: string}
+        contactedAt: {type: string}
+        contactedByUserId: {type: string}
+        contactedByName: {type: string}
+        resultSummary: {type: string}
+        nextFollowUpDate: {type: string}
+        note: {type: string}
+    PlacementQueueCandidate:
+      type: object
+      required:
+      - candidateKey
+      - sourceType
+      - fullName
+      - phone
+      - courseId
+      - courseName
+      - branchId
+      - branchName
+      - expectedMonth
+      - waitingSinceIso
+      - waitingDays
+      - entryScoreTotal
+      - targetScoreTotal
+      - agreedTuitionVnd
+      - statusLabel
+      properties:
+        candidateKey: {type: string}
+        sourceType:
+          type: string
+          enum: [approved_sales_registration, waiting_student]
+        registrationId: {type: string}
+        registrationCode: {type: string}
+        studentId: {type: string}
+        studentCode: {type: string}
+        fullName: {type: string}
+        phone: {type: string}
+        email: {type: string}
+        courseId: {type: string}
+        courseName: {type: string}
+        branchId: {type: string}
+        branchName: {type: string}
+        preferredClassId: {type: string}
+        preferredClassCode: {type: string}
+        expectedMonth: {type: string}
+        waitingSinceIso: {type: string}
+        waitingDays: {type: number}
+        entryScoreTotal: {type: number}
+        targetScoreTotal: {type: number}
+        agreedTuitionVnd: {type: integer}
+        commitmentLabel: {type: string}
+        saleOwnerName: {type: string}
+        statusLabel: {type: string}
+        notes: {type: string}
+        latestContactLog: {$ref: '#/components/schemas/PlacementContactLogDto'}
+    StudentAcademicRequestDto:
+      type: object
+      required:
+      - id
+      - requestCode
+      - studentId
+      - studentCode
+      - studentName
+      - studentPhone
+      - currentCourseId
+      - currentCourseName
+      - requestType
+      - reason
+      - detailNote
+      - effectiveDate
+      - status
+      - submittedAt
+      properties:
+        id: {type: string}
+        requestCode: {type: string}
+        studentId: {type: string}
+        studentCode: {type: string}
+        studentName: {type: string}
+        studentPhone: {type: string}
+        enrollmentId: {type: string}
+        currentCourseId: {type: string}
+        currentCourseName: {type: string}
+        currentClassId: {type: string}
+        currentClassCode: {type: string}
+        targetClassId: {type: string}
+        targetClassCode: {type: string}
+        requestType:
+          type: string
+          enum: [hold, resume, transfer, retake]
+        reason: {type: string}
+        detailNote: {type: string}
+        effectiveDate: {type: string}
+        holdUntilDate: {type: string}
+        status:
+          type: string
+          enum: [Completed, Cancelled, Reviewing, Approved, Rejected, Pending]
+        submittedAt: {type: string}
+        reviewedByUserId: {type: string}
+        reviewedByName: {type: string}
+        reviewedAt: {type: string}
+        resolutionNote: {type: string}
+    StudentEnrollmentRecordDto:
+      type: object
+      required:
+      - id
+      - enrollmentCode
+      - studentId
+      - courseId
+      - courseName
+      - classId
+      - classCode
+      - branchId
+      - branchName
+      - status
+      - agreedTuitionVnd
+      - enrolledAt
+      properties:
+        id: {type: string}
+        enrollmentCode: {type: string}
+        studentId: {type: string}
+        courseId: {type: string}
+        courseName: {type: string}
+        classId: {type: string}
+        classCode: {type: string}
+        branchId: {type: string}
+        branchName: {type: string}
+        status:
+          type: string
+          enum: [active, hold, completed, dropped, transferred]
+        agreedTuitionVnd: {type: integer}
+        listedTuitionSnapshotVnd: {type: integer}
+        discountSnapshotVnd: {type: integer}
+        tuitionPolicyIdSnapshot: {type: string}
+        tuitionPolicyCodeSnapshot: {type: string}
+        billingExemptionReason:
+          type: string
+          enum: [transfer, retake, return_from_hold]
+        sourceRegistrationCode: {type: string}
+        enrolledAt: {type: string}
+        endedAt: {type: string}
+        note: {type: string}
+    SupportRequestRecord:
+      type: object
+      required: [id, studentId, type, reason, content, createdAt, status]
+      properties:
+        id: {type: string}
+        requestCode: {type: string}
+        studentId: {type: string}
+        type:
+          type: string
+          enum: [hold, transfer, retake, resume]
+        requestType:
+          type: string
+          enum: [hold, transfer, retake, resume]
+        reason: {type: string}
+        content: {type: string}
+        detailNote: {type: string}
+        effectiveDate: {type: string}
+        holdUntilDate: {type: string}
+        targetClassCode: {type: string}
+        contact: {type: string}
+        createdAt: {type: string}
+        submittedAt: {type: string}
+        status:
+          type: string
+          enum: [Pending, Reviewing, Approved, Rejected, Cancelled, Completed, pending, processing, resolved]
+        reviewedByName: {type: string}
+        reviewedAt: {type: string}
+        resolutionNote: {type: string}
+    TeacherSubmitTeachingRequestBody:
+      type: object
+      required: [classId, note]
+      properties:
+        classId: {type: string}
+        note: {type: string}
+    TeachingScheduleRequestDto:
+      type: object
+      required:
+      - id
+      - requestCode
+      - classId
+      - classCode
+      - className
+      - courseId
+      - courseName
+      - branchId
+      - branchName
+      - studyDays
+      - startTime
+      - endTime
+      - startDate
+      - teacherId
+      - teacherCode
+      - teacherName
+      - note
+      - status
+      - requestedAt
+      properties:
+        id: {type: string}
+        requestCode: {type: string}
+        classId: {type: string}
+        classCode: {type: string}
+        className: {type: string}
+        courseId: {type: string}
+        courseName: {type: string}
+        branchId: {type: string}
+        branchName: {type: string}
+        studyDays: {type: string}
+        startTime: {type: string}
+        endTime: {type: string}
+        startDate: {type: string}
+        teacherId: {type: string}
+        teacherCode: {type: string}
+        teacherName: {type: string}
+        note: {type: string}
+        status:
+          type: string
+          enum: [Cancelled, Approved, Rejected, Requested, UnderReview]
+        requestedAt: {type: string}
+        reviewedByName: {type: string}
+        reviewedAt: {type: string}
+        reviewNote: {type: string}

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useStaffAuth } from '@/features/auth/hooks/useStaffAuth'
-import { accountsApi, getDisplayNameForAccount } from '@/features/accounts/api/accountsApi'
+import { accountsApi } from '@/features/accounts/api/accountsApi'
 import { cmsApi } from '@/features/content/api/cmsApi'
 import { coursesApi } from '@/features/courses/api/coursesApi'
 import { toeicConfigApi } from '@/features/toeic-config/api/toeicConfigApi'
@@ -57,13 +57,13 @@ export function useSalesReferenceCatalogs() {
   const canViewClasses = hasPermission(session, 'sales.classes.view')
 
   const coursesQuery = useQuery({
-    queryKey: ['staff', 'courses'],
-    queryFn: () => coursesApi.listCourses(),
+    queryKey: ['staff', 'courses', 'lookup'],
+    queryFn: () => coursesApi.listLookup(),
   })
 
   const branchesQuery = useQuery({
-    queryKey: ['staff', 'cms', 'branches'],
-    queryFn: () => cmsApi.listBranches(),
+    queryKey: ['staff', 'branches', 'active'],
+    queryFn: () => cmsApi.listActiveBranches(),
   })
 
   const classesQuery = useQuery({
@@ -73,51 +73,34 @@ export function useSalesReferenceCatalogs() {
   })
 
   const accountsQuery = useQuery({
-    queryKey: ['staff', 'accounts'],
-    queryFn: () => accountsApi.listAccounts(),
+    queryKey: ['staff', 'staff-options', 'sales', session?.user.id],
+    queryFn: () => accountsApi.listStaffOptions('sales'),
   })
 
   const tuitionPoliciesQuery = useQuery({
-    queryKey: ['staff', 'tuition-policies'],
-    queryFn: () => tuitionApi.listPolicies(),
+    queryKey: ['staff', 'tuition-policies', 'effective'],
+    queryFn: () => tuitionApi.listEffective(),
   })
 
-  const milestonesQuery = useQuery({
-    queryKey: ['staff', 'toeic-milestones'],
-    queryFn: () => toeicConfigApi.listMilestones(),
+  const toeicQuery = useQuery({
+    queryKey: ['staff', 'toeic-lookup'],
+    queryFn: () => toeicConfigApi.lookup(),
   })
-
-  const scalesQuery = useQuery({
-    queryKey: ['staff', 'toeic-scales'],
-    queryFn: () => toeicConfigApi.listScales(),
-  })
-
-  const saleEmployees = useMemo(() => {
-    return (accountsQuery.data ?? [])
-      .filter((acc) => acc.roles.includes('SALES') && acc.status === 'active')
-      .map((acc) => ({
-        id: acc.id,
-        fullName: getDisplayNameForAccount(acc),
-        employeeCode: acc.staffProfile?.employeeCode ?? acc.employeeProfile?.employeeCode ?? 'NV-SAL',
-        branchName: acc.staffProfile?.branchName ?? acc.employeeProfile?.branchName ?? '',
-      }))
-  }, [accountsQuery.data])
 
   return {
     courses: coursesQuery.data ?? [],
     branches: branchesQuery.data ?? [],
     classes: classesQuery.data ?? [],
     tuitionPolicies: tuitionPoliciesQuery.data ?? [],
-    milestones: milestonesQuery.data ?? [],
-    scales: scalesQuery.data ?? [],
-    saleEmployees,
+    milestones: toeicQuery.data?.milestones ?? [],
+    scales: toeicQuery.data?.scales ?? [],
+    saleEmployees: accountsQuery.data ?? [],
     isLoadingCatalogs:
       coursesQuery.isLoading ||
       branchesQuery.isLoading ||
       classesQuery.isLoading ||
       tuitionPoliciesQuery.isLoading ||
-      milestonesQuery.isLoading ||
-      scalesQuery.isLoading,
+      toeicQuery.isLoading,
   }
 }
 

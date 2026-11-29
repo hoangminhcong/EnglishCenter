@@ -23,6 +23,11 @@ export interface ManagedCourseRecord {
   updatedAt: string
 }
 
+export type CourseLookup = Pick<ManagedCourseRecord,
+  | 'id' | 'code' | 'name' | 'status' | 'milestoneId' | 'targetScoreLabel' | 'level' | 'duration'
+  | 'sessionsCount' | 'listedTuitionVnd' | 'shortDescription' | 'description' | 'highlights' | 'thumbnail'
+>
+
 export interface UpsertCourseInput {
   id?: string
   slug: string
