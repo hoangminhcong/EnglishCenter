@@ -2,16 +2,18 @@
 
 ## 1. Phiên vừa rồi
 
-- **Yêu cầu** — Tiếp tục backend ở bước 08. Giáo vụ xét duyệt theo luồng Sales, xếp một hồ sơ đúng một lần và chuyển lớp cùng khóa trong giới hạn sĩ số.
-- **Công việc đã làm** — Triển khai 10 thao tác trong `docs_api/08-academic-enrollment.yaml` qua các module `academic`, `academic-students` và `enrollments`. Mở rộng service lớp và Sales, dùng chung mã học viên với cổng đăng ký. Test HTTP và PostgreSQL nằm ở `tests/modules/academic-enrollment.test.ts`.
-- **Thay đổi DB** — Migration `010_academic_enrollment.sql` bổ sung bộ sinh mã, người tạo và người đổi trạng thái học viên, chỉ mục tra cứu liên hệ, view hồ sơ và liên kết ghi danh trước đó. Schema vẫn có 67 bảng nghiệp vụ.
-- **Kết quả kiểm chứng** — Typecheck và build backend thành công. Toàn bộ 61 test đạt trên PostgreSQL 18, gồm tranh chỗ cuối, gửi lặp, hoàn tác khi xếp lớp thất bại, dùng lại tài khoản học viên và giữ khoản phải thu qua nhiều lần chuyển lớp.
-- **Việc cần người dùng làm** — Khi đưa bước 08 vào sử dụng, cấu hình `DATABASE_URL` cho đúng môi trường và chạy `npm run db:migrate` từ thư mục `backend`. Phiên này chỉ áp dụng migration trên PostgreSQL thử nghiệm.
+- **Yêu cầu** — Triển khai 10 thao tác của bước 10. Đơn bảo lưu, quay lại, chuyển lớp và học lại chỉ có hiệu lực khi hoàn tất. Giảng viên gửi hoặc rút nguyện vọng và Giáo vụ xét duyệt theo phạm vi của phiên.
+- **Công việc đã làm** — Nối các module `academic-requests`, `teaching-requests` và `academic-overview`. Hồ sơ lớp có danh sách ghi danh, lịch sử chuyển lớp và nguyện vọng. Tổng quan Giáo vụ có hàng chờ, sĩ số và hoạt động gần nhất. Luồng hoàn tất dùng lại nghiệp vụ ghi danh và công nợ. Giảng viên và học viên dùng chung phép kiểm tra trùng lịch trong `class-schedules`. Bổ sung `tests/modules/academic-requests.test.ts`.
+- **Thay đổi DB** — Migration `012_academic_requests.sql` bổ sung bộ sinh mã đơn và nguyện vọng, trường liên hệ do học viên cung cấp, chỉ mục nguyện vọng theo lớp và hai view đọc dữ liệu theo phạm vi. Schema có 67 bảng nghiệp vụ.
+- **Kết quả kiểm chứng** — Typecheck và build backend thành công. Toàn bộ 79/79 test đạt trên PostgreSQL 18. Các ca mới kiểm tra danh tính học viên, phân quyền, hoàn tất đồng thời, ghi danh nguồn đã thay đổi, công nợ sau chuyển lớp, ngăn tự duyệt và tranh chấp lịch dạy.
+- **Việc cần người dùng làm** — Khi triển khai, cấu hình `DATABASE_URL` cho đúng môi trường rồi chạy `npm run db:migrate` từ `backend` để áp dụng đến migration 012. Phiên này chạy migration trên PostgreSQL thử nghiệm riêng.
 
 ## 2. Các điểm đang mở
 
 - Bước 07 đã có API tiếp nhận khách web. Lead mới lưu được với `assigned_sale_id` trống và có thể được giao cho Sales bằng API cập nhật. Quy tắc tự động chia khách theo cơ sở hay phân công thủ công đang chờ người dùng chọn.
-- Phần kế tiếp là bước 09 theo `docs_api/09-accounting.yaml`. Dùng học phí đã chốt trên ghi danh để lập khoản phải thu. Sau khi chuyển lớp, khoản phải thu giữ `enrollment_id` gốc và mang lớp, cơ sở hiện tại. Dùng `previous_enrollment_id` để lần theo các lượt chuyển và kiểm tra khoản đã thu. API chi tiết lớp thuộc bước 10, chi tiết học viên thuộc bước 11.
+- Phần kế tiếp là bước 11 theo `docs_api/11-teaching.yaml`, gồm lịch dạy, kế hoạch buổi, điểm danh, giao và chấm bài, bảng điểm và hồ sơ học viên. Dùng yêu cầu học vụ, lịch, lịch sử ghi danh và phân công giảng viên của bước 10.
+- Đơn quay lại chưa chọn lớp đưa học viên vào hàng chờ và giữ ghi danh bảo lưu để nối học phí khi xếp lớp. Đơn học lại miễn học phí dùng khóa học đã hoàn tất. Thời hạn bảo lưu mặc định là 60 ngày kể từ ngày hiệu lực khi học viên để trống.
+- Kế toán dùng ghi danh gốc làm căn cứ thu và lớp hiện tại để quản lý công nợ. Chuyển khoản chờ đối soát giữ chỗ trong hạn mức thu. Hoàn phí hoàn tất làm giảm thực thu ròng, số còn nợ vẫn tính từ số phải thu trừ số đã xác nhận. Tích hợp gọi trực tiếp `POST /staff/accounting/payments` hoặc `/refunds` cần dùng lại cùng `Idempotency-Key` cho cùng lần nộp khi mất phản hồi.
 - Khi tạo học viên từ hồ sơ Sales chỉ có điểm tổng, bước 08 giữ nguyên tổng và để điểm thành phần mặc định bằng 0 đến khi có số liệu. Với học viên chờ chưa chọn khóa, hàng chờ tra khóa đang dùng có slug `foundation-toeic`; nếu thiếu khóa này, Giáo vụ cần chọn khóa trên hồ sơ trước khi xác nhận.
 - Quy tắc lịch đã chốt ở bước 06 vẫn áp dụng khi kiểm tra xung đột. Khóa 24 buổi chỉ có 20 buổi thực tế nếu chỉ 20 buổi nằm trong hạn, kể cả ngày kết thúc.
 - Với lớp, HTTP dùng UUID khóa học, mã cơ sở và UUID tài khoản giảng viên. Bảng `classes` giữ UUID cơ sở và hồ sơ nhân sự. Bước 08 khóa lớp trước khi đếm học viên có ghi danh `ACTIVE` hoặc `HOLD`. Khi chuyển lớp, khóa các lớp theo thứ tự UUID.

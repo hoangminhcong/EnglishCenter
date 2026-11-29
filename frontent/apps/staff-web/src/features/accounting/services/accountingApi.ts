@@ -553,6 +553,7 @@ export const accountingApi = {
   async recordPayment(
     actor: AccountingActor,
     input: RecordPaymentInput,
+    requestKey?: string,
   ): Promise<{ transaction: PaymentTransactionDto; receipt?: PaymentReceiptDto }> {
     if (!Number.isFinite(input.amountVnd) || input.amountVnd <= 0) {
       throw new StaffApiClientError('Số tiền thanh toán phải lớn hơn 0đ (chặn số tiền âm/0đ).', 400)
@@ -573,7 +574,7 @@ export const accountingApi = {
       return staffHttpClient.post<{
         transaction: PaymentTransactionDto
         receipt?: PaymentReceiptDto
-      }>(STAFF_API_ENDPOINTS.accounting.payments, input)
+      }>(STAFF_API_ENDPOINTS.accounting.payments, input, requestKey ? { 'Idempotency-Key': requestKey } : undefined)
     }
 
     await mockDelay()
@@ -979,6 +980,7 @@ export const accountingApi = {
   async createRefundRequest(
     actor: AccountingActor,
     input: CreateRefundInput,
+    requestKey?: string,
   ): Promise<RefundRequestDto> {
     if (!Number.isFinite(input.amountVnd) || input.amountVnd <= 0) {
       throw new StaffApiClientError('Số tiền yêu cầu hoàn phải lớn hơn 0đ.', 400)
@@ -988,7 +990,7 @@ export const accountingApi = {
     }
 
     if (!USE_STAFF_MOCK_API) {
-      return staffHttpClient.post<RefundRequestDto>(STAFF_API_ENDPOINTS.accounting.refunds, input)
+      return staffHttpClient.post<RefundRequestDto>(STAFF_API_ENDPOINTS.accounting.refunds, input, requestKey ? { 'Idempotency-Key': requestKey } : undefined)
     }
 
     await mockDelay()

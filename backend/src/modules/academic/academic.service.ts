@@ -7,17 +7,18 @@ import * as enrollments from '../enrollments/enrollments.service.ts';
 import * as registrations from '../sales-registrations/sales-registrations.service.ts';
 import type { Contact, Confirm, Review, StatusInput } from './academic.schema.ts';
 import * as repo from './academic.repository.ts';
+export { queueQuery } from './academic.schema.ts';
 
 const classAccess = (a: SalesAccess): classes.Access => ({ userId: a.userId, departmentId: a.departmentId, permissions: a.scopes });
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' });
 function age(since: string, today: string) {
   return Math.max(0, (Date.parse(today) - Date.parse(calendar.format(new Date(since)))) / 86_400_000);
 }
-export async function queue(access: SalesAccess, today = calendar.format(new Date()), db: DbClient = pool) {
-  const all = await repo.queueRegistrations(access, db);
+export async function placementData(access: SalesAccess, today: string, strictBranch: boolean, db: DbClient = pool) {
+  const all = await repo.queueRegistrations(access, strictBranch, db);
   const waiting = await students.list(access, true, db);
   const fallback = waiting.some(s => !s.currentCourseId) ? await repo.defaultCourse(db) : undefined;
-  const contactLogs = await repo.contacts(access, db);
+  const contactLogs = await repo.contacts(access, strictBranch, db);
   const latest = new Map(contactLogs.map(log => [log.targetKey, log] as const).reverse());
   const candidates = [
     ...all.filter(r => r.status === 'Approved').map(r => ({
@@ -37,9 +38,12 @@ export async function queue(access: SalesAccess, today = calendar.format(new Dat
       commitmentLabel: s.commitmentSummary?.advisedOutcomeLabel, statusLabel: 'HV nội bộ chờ xếp lớp', notes: s.note, latestContactLog: latest.get(s.id)
     }))
   ].sort((a, b) => b.waitingDays - a.waitingDays || a.candidateKey.localeCompare(b.candidateKey));
+  return { candidates, pendingRegistrations: all.filter(r => r.status !== 'Approved'), contactLogs };
+}
+export async function queue(access: SalesAccess, today = calendar.format(new Date()), db: DbClient = pool) {
   const openClasses = (await classes.offerings(classAccess(access), true, db))
     .filter(c => ['open', 'ongoing', 'upcoming'].includes(c.status) && c.remainingSeats > 0);
-  return { candidates, pendingRegistrations: all.filter(r => r.status !== 'Approved'), openClasses, contactLogs };
+  return { ...await placementData(access, today, false, db), openClasses };
 }
 export async function review(id: string, input: Review, access: SalesAccess, db: DbClient = pool) {
   return inTransaction(async tx => {

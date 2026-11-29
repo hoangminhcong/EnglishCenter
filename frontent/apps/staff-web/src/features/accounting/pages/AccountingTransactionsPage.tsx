@@ -39,6 +39,7 @@ import {
 import {
   ACCOUNTING_QUERY_KEYS,
   useAccountingActor,
+  useAccountingSubmission,
 } from '@/features/accounting/hooks/useAccounting'
 import {
   PAYMENT_METHOD_LABELS,
@@ -50,6 +51,7 @@ export function AccountingTransactionsPage() {
   useDocumentTitle('Lịch sử giao dịch & Hoàn tiền')
   const { user } = useStaffAuth()
   const actor = useAccountingActor()
+  const submitRefund = useAccountingSubmission()
   const { notify } = useToast()
   const queryClient = useQueryClient()
 
@@ -163,12 +165,12 @@ export function AccountingTransactionsPage() {
   const createRefundMutation = useMutation({
     mutationFn: () => {
       if (!refundSourceTx) throw new Error('Chưa chọn giao dịch gốc.')
-      return accountingApi.createRefundRequest(actor, {
+      return submitRefund({
         originalTransactionId: refundSourceTx.id,
         amountVnd: Number(refundAmountInput),
         paymentMethod: refundMethod,
         reason: refundReason,
-      })
+      }, (input, key) => accountingApi.createRefundRequest(actor, input, key))
     },
     onSuccess: (created) => {
       setRefundSourceTx(null)

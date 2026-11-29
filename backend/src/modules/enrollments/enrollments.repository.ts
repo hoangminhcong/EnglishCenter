@@ -33,17 +33,6 @@ export async function refreshSeats(ids: string[], db: DbClient = pool) {
     FROM (SELECT x.id,(SELECT count(DISTINCT student_id)::int FROM enrollments WHERE class_id=x.id AND ${live}) AS seats
       FROM unnest($1::uuid[]) x(id)) q WHERE c.id=q.id`, [ids]);
 }
-type Session = { day: string; start: string; end: string; status: string };
-export type Schedule = {
-  id: string; class_code: string; start: string; end: string | null; days: string;
-  start_time: string; end_time: string; sessions: Session[]
-};
-export async function schedules(ids: string[], db: DbClient = pool) {
-  return (await db.query<Schedule>(`SELECT c.id,c.class_code,c.start_date::text AS start,c.end_date::text AS end,
-    c.study_days AS days,c.start_time,c.end_time,coalesce((SELECT jsonb_agg(jsonb_build_object(
-    'day',s.session_date,'start',s.start_time,'end',s.end_time,'status',s.status) ORDER BY s.session_date)
-    FROM schedule_sessions s WHERE s.class_id=c.id),'[]'::jsonb) AS sessions FROM classes c WHERE c.id=ANY($1::uuid[])`, [ids])).rows;
-}
 export async function policy(id: string | undefined, code: string | undefined, course: string, db: DbClient = pool) {
   return (await db.query<{ id: string; policy_code: string }>(`SELECT id,policy_code FROM tuition_policies
     WHERE course_id=$1 AND ($2::uuid IS NULL OR id=$2) AND ($3::text IS NULL OR policy_code=$3)`, [course, id, code])).rows[0];

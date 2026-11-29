@@ -31,10 +31,10 @@ const registrations = `SELECT r.id,r.student_id,r.registration_code,r.sale_id AS
   JOIN course_catalogs k ON k.id=r.course_id JOIN branches b ON b.id=r.branch_id JOIN user_accounts u ON u.id=r.sale_id
   LEFT JOIN employee_profiles emp ON emp.user_id=r.sale_id LEFT JOIN registration_snapshots s ON s.registration_id=r.id
   WHERE r.is_active AND r.deleted_at IS NULL`;
-export async function queueRegistrations(access: SalesAccess, db: DbClient = pool) {
+export async function queueRegistrations(access: SalesAccess, strictBranch: boolean, db: DbClient = pool) {
   return (await db.query<Row>(`SELECT data FROM (${registrations}
     AND r.status IN ('SUBMITTED','REVIEWING','NEED_ADDITIONAL_INFO','APPROVED')) q WHERE ${scopedRecords}
-    ORDER BY (data->>'submittedAt')::timestamptz DESC,id`, scopeParams(access))).rows.map(r => r.data);
+    ORDER BY (data->>'submittedAt')::timestamptz DESC,id`, strictBranch ? academicParams(access) : scopeParams(access))).rows.map(r => r.data);
 }
 export async function lockRegistration(key: string, byCode: boolean, db: DbClient = pool) {
   const condition = byCode ? 'registration_code=$1' : 'id=$1';
@@ -51,12 +51,12 @@ const logs = `SELECT l.id,coalesce(l.registration_id,l.student_id) AS "targetKey
   l.contacted_at AS "contactedAt",l.contacted_by_user_id AS "contactedByUserId",e.full_name AS "contactedByName",
   l.result_summary AS "resultSummary",l.next_follow_up_date::text AS "nextFollowUpDate",l.note
   FROM placement_contact_logs l JOIN employee_profiles e ON e.user_id=l.contacted_by_user_id`;
-export async function contacts(access: SalesAccess, db: DbClient = pool) {
+export async function contacts(access: SalesAccess, strictBranch: boolean, db: DbClient = pool) {
   const academicScope = scopedRecords.replace(/\$(\d)/g, (_, n: string) => '$' + (Number(n) + 4));
   return (await db.query<{ data: Log }>(`SELECT jsonb_strip_nulls(to_jsonb(item)) AS data FROM (${logs}
     WHERE l.registration_id IN (SELECT id FROM sales_registration_records WHERE ${scopedRecords})
       OR l.student_id IN (SELECT id FROM academic_student_records WHERE ${academicScope})
-    ORDER BY l.contacted_at DESC,l.id) item ORDER BY item."contactedAt" DESC,id`, [...scopeParams(access), ...academicParams(access)])).rows.map(r => r.data);
+    ORDER BY l.contacted_at DESC,l.id) item ORDER BY item."contactedAt" DESC,id`, [...(strictBranch ? academicParams(access) : scopeParams(access)), ...academicParams(access)])).rows.map(r => r.data);
 }
 export async function contact(input: Contact, registration: boolean, name: string, phone: string, actor: string, db: DbClient = pool) {
   const { rows } = await db.query<{ id: string }>(`INSERT INTO placement_contact_logs(student_id,registration_id,contact_name,phone,

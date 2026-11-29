@@ -30,6 +30,7 @@ import { accountingApi } from '@/features/accounting/services/accountingApi'
 import {
   ACCOUNTING_QUERY_KEYS,
   useAccountingActor,
+  useAccountingSubmission,
 } from '@/features/accounting/hooks/useAccounting'
 import {
   PAYMENT_METHOD_LABELS,
@@ -41,6 +42,7 @@ export function AccountingPaymentsPage() {
   useDocumentTitle('Quản lý tiền học của học viên')
   const { user } = useStaffAuth()
   const actor = useAccountingActor()
+  const submitPayment = useAccountingSubmission()
   const { notify } = useToast()
   const { todayYmdVn } = useCurrentTime()
   const queryClient = useQueryClient()
@@ -116,7 +118,7 @@ export function AccountingPaymentsPage() {
       if (!selectedReceivable) {
         throw new Error('Vui lòng chọn khoản phải thu của học viên.')
       }
-      return accountingApi.recordPayment(actor, {
+      return submitPayment({
         receivableId: selectedReceivable.id,
         amountVnd: Number(amountInput),
         paymentMethod,
@@ -128,7 +130,7 @@ export function AccountingPaymentsPage() {
         referenceCode: paymentMethod === 'bank_transfer' ? referenceCode : undefined,
         transferContent: paymentMethod === 'bank_transfer' ? transferContent : undefined,
         note,
-      })
+      }, (input, key) => accountingApi.recordPayment(actor, input, key))
     },
     onSuccess: (res) => {
       setAmountInput('')

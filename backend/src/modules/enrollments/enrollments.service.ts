@@ -2,35 +2,15 @@ import { pool, inTransaction, type DbClient } from '../../config/db.ts';
 import { AppError } from '../../shared/errors/app-error.ts';
 import { requireAcademicAccess } from '../../shared/types/academic-access.ts';
 import type { SalesAccess } from '../../shared/types/sales-access.ts';
-import { weekdays } from '../../shared/utils/weekdays.ts';
+import { schedules as classSchedules, overlaps } from '../class-schedules/class-schedules.service.ts';
 import * as students from '../academic-students/academic-students.service.ts';
 import type { Enroll, Transfer } from './enrollments.schema.ts';
 import * as repo from './enrollments.repository.ts';
 
 export { enrollBody, transferBody, type Enroll, type Transfer } from './enrollments.schema.ts';
-type Schedule = repo.Schedule;
-type Context = { kind: 'direct' } | { kind: 'waiting'; course: string } |
-{ kind: 'registration'; course: string; price: repo.Snapshot } | { kind: 'transfer'; from: string; reason: string };
 
-function occursOn(s: Schedule, day: string) {
-  return day >= s.start && (!s.end || day <= s.end) && weekdays(s.days).includes(new Date(day + 'T00:00:00Z').getUTCDay());
-}
-function overlaps(a: Schedule, b: Schedule): boolean {
-  const intersects = (as: string, ae: string, bs: string, be: string) => as < be && bs < ae;
-  if (a.sessions.length) {
-    return a.sessions.some(x => x.status !== 'CANCELLED' && (b.sessions.length
-      ? b.sessions.some(y => y.status !== 'CANCELLED' && x.day === y.day && intersects(x.start, x.end, y.start, y.end))
-      : occursOn(b, x.day) && intersects(x.start, x.end, b.start_time, b.end_time)));
-  }
-  if (b.sessions.length) return overlaps(b, a);
-  if (!intersects(a.start_time, a.end_time, b.start_time, b.end_time)) return false;
-  const start = a.start > b.start ? a.start : b.start;
-  const end = [a.end, b.end].filter((d): d is string => !!d).sort()[0];
-  const first = Date.parse(start + 'T00:00:00Z');
-  const days = weekdays(b.days);
-  const dow = new Date(first).getUTCDay();
-  return weekdays(a.days).some(d => days.includes(d) && (!end || first + ((d - dow + 7) % 7) * 86400000 <= Date.parse(end + 'T00:00:00Z')));
-}
+type Context = { kind: 'direct' } | { kind: 'waiting'; course: string } | { kind: 'resume'; enrollmentId: string } |
+{ kind: 'registration'; course: string; price: repo.Snapshot } | { kind: 'transfer'; from: string; reason: string };
 
 async function directPrice(input: Enroll, course: string, coursePrice: number, db: DbClient): Promise<repo.Snapshot> {
   const discount = input.discountSnapshotVnd ?? 0;
@@ -62,11 +42,13 @@ export async function enroll(input: Enroll, access: SalesAccess, context: Contex
   return inTransaction(async tx => {
     const student = await students.student(input.studentId, access, true, tx);
     const existing = await repo.current(student.id, tx);
-    const returning = context.kind === 'waiting' || input.billingExemptionReason === 'return_from_hold';
+    const returning = context.kind === 'waiting' || context.kind === 'resume' || input.billingExemptionReason === 'return_from_hold';
     if (context.kind === 'waiting' && student.learningStatus !== 'waiting_placement')
       throw AppError.conflict('Học viên không còn chờ xếp lớp.');
     const source = context.kind === 'transfer' ? existing.find(e => e.class_id === context.from) :
+      context.kind === 'resume' ? existing.find(e => e.status === 'HOLD' && e.id === context.enrollmentId) :
       returning ? existing.find(e => e.status === 'HOLD' && e.course_id === student.currentCourseId) : undefined;
+    if (context.kind === 'resume' && !source) throw AppError.conflict('Ghi danh bảo lưu đã thay đổi.');
     if (context.kind === 'transfer' && !source) throw AppError.notFound('Không tìm thấy ghi danh hiệu lực ở lớp nguồn.');
 
     const ids = [...new Set([input.classId, ...(source ? [source.class_id] : [])])];
@@ -81,7 +63,7 @@ export async function enroll(input: Enroll, access: SalesAccess, context: Contex
     requireSeat(target, source?.class_id === target.id);
     const others = existing.filter(e => e.id !== source?.id);
     if (others.some(e => e.class_id === target.id)) throw AppError.conflict('Học viên đã ghi danh vào lớp.');
-    const schedules = await repo.schedules([target.id, ...others.filter(e => e.status === 'ACTIVE').map(e => e.class_id)], tx);
+    const schedules = await classSchedules([target.id, ...others.filter(e => e.status === 'ACTIVE').map(e => e.class_id)], tx);
     const schedule = schedules.find(s => s.id === target.id)!;
     const conflict = schedules.find(s => s.id !== target.id && overlaps(schedule, s));
     if (conflict) throw AppError.conflict('Trùng lịch học với lớp ' + conflict.class_code + '.');
