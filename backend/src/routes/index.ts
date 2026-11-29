@@ -7,6 +7,7 @@ import { materialsRouter } from '../modules/learning-materials/learning-material
 import { studyExercisesRouter } from '../modules/study-exercises/study-exercises.route.ts';
 import { studyZoneRouter } from '../modules/study-zone/study-zone.route.ts';
 import { testAuthoringRouter } from '../modules/test-authoring/test-authoring.route.ts';
+import { testOnlineRouter } from '../modules/test-online/test-online.route.ts';
 import { tuitionRouter } from '../modules/tuition/tuition.route.ts';
 import { toeicConfigRouter } from '../modules/toeic-config/toeic-config.route.ts';
 import { classesRouter } from '../modules/classes/classes.route.ts';
@@ -30,6 +31,7 @@ router.use('/staff/learning/materials', materialsRouter);
 router.use(studyExercisesRouter);
 router.use(studyZoneRouter);
 router.use('/staff/learning/tests', testAuthoringRouter);
+router.use('/public', testOnlineRouter);
 router.use(coursesRouter);
 router.use('/staff/tuition-policies', tuitionRouter);
 router.use('/staff/config/toeic', toeicConfigRouter);

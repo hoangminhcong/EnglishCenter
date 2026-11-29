@@ -1,142 +1,117 @@
 import { useEffect, useRef, useState } from 'react'
 import SharedAudioPlayer from '@/features/study-zone/components/AudioPlayer'
-import type { AudioPlaybackStatus } from '@/features/test-online/types/test.types'
+import type { AudioGroupState } from '@/features/test-online/types/test.types'
+import type { NormalizedAudioItem } from '@/features/test-online/utils/questionMedia'
 
-interface TestAudioPlayerProps {
-  audioGroupId: string
+type ExamProps = {
+  mode: 'exam_strict_once'
+  tracks: NormalizedAudioItem[]
+  state: AudioGroupState
+  onPlayStarted?: (id: string) => void | Promise<void>
+  onPlayCompleted?: (id: string) => void | Promise<void>
+}
+type ReviewProps = {
+  mode: 'review'
   src: string
   durationSeconds?: number
-  status: AudioPlaybackStatus
-  mode: 'exam_strict_once' | 'review'
-  onPlayStarted?: (audioGroupId: string) => void
-  onPlayCompleted?: (audioGroupId: string) => void
 }
 
-/**
- * Trình phát âm thanh cho Test Online:
- * - Khi đang làm bài Test Online (`mode === 'exam_strict_once'`):
- *   + Ẩn hoàn toàn giao diện điều khiển âm thanh (học viên không nhìn thấy thanh phát, không thể tạm dừng, tua hay đổi tốc độ).
- *   + Vẫn tự động phát ngầm âm thanh đề bài 1 lần duy nhất và ngay khi kết thúc âm thanh sẽ kích hoạt tự động chuyển sang câu/nhóm tiếp theo.
- * - Khi xem lại ở Lịch sử làm bài / Kết quả bài thi (`mode === 'review'`):
- *   + Hiển thị nhãn "Âm thanh:" kèm thanh phát dạng viên thuốc để học viên nghe lại tự do.
- */
-export default function TestAudioPlayer({
-  audioGroupId,
-  src,
-  durationSeconds = 5,
-  status,
-  mode,
-  onPlayStarted,
-  onPlayCompleted,
-}: TestAudioPlayerProps) {
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-  const onPlayStartedRef = useRef(onPlayStarted)
-  const onPlayCompletedRef = useRef(onPlayCompleted)
-  const completedGroupRef = useRef<string | null>(null)
-  const [needsGesture, setNeedsGesture] = useState(false)
+function ListeningAudio({ tracks, state, onPlayStarted, onPlayCompleted }: ExamProps) {
+  const audioRef = useRef<HTMLAudioElement>(null)
+  const retryPlayback = useRef<() => void>(() => {})
+  const callbacks = useRef({ onPlayStarted, onPlayCompleted })
+  const [retry, setRetry] = useState(false)
+  useEffect(() => { callbacks.current = { onPlayStarted, onPlayCompleted } }, [onPlayStarted, onPlayCompleted])
 
+  // The group is keyed by its immutable version ID. A fresh mount resumes its saved timeline.
+  const initial = useRef({ tracks, state })
   useEffect(() => {
-    onPlayStartedRef.current = onPlayStarted
-    onPlayCompletedRef.current = onPlayCompleted
-  }, [onPlayStarted, onPlayCompleted])
-
-  const isLocked = status === 'LOCKED' || status === 'COMPLETED'
-
-  // Tự động phát ngầm 1 lần duy nhất cho nhóm câu hỏi Listening hiện tại
-  useEffect(() => {
-    if (mode !== 'exam_strict_once' || isLocked) return
     const audio = audioRef.current
     if (!audio) return
-
-    let cancelled = false
-    audio.playbackRate = 1
-
-    const tryPlay = async () => {
+    const { tracks, state } = initial.current
+    const group = state.audioGroupId
+    let index = 0, previousSeconds = 0, cancelled = false, finished = false
+    let fallback: number | undefined
+    let started: Promise<void> | undefined
+    function recordStart() {
+      if (!started) started = Promise.resolve(callbacks.current.onPlayStarted?.(group)).catch(error => {
+        started = undefined
+        throw error
+      })
+      return started
+    }
+    async function complete() {
+      if (finished || cancelled) return
+      finished = true
       try {
-        await audio.play()
-        if (!cancelled) {
-          setNeedsGesture(false)
-          onPlayStartedRef.current?.(audioGroupId)
-        }
+        await recordStart()
+        if (!cancelled) await callbacks.current.onPlayCompleted?.(group)
       } catch {
-        if (!cancelled) {
-          setNeedsGesture(true)
-        }
+        finished = false
+        if (!cancelled) setRetry(true)
       }
     }
-
-    void tryPlay()
-
+    function next(duration: number) {
+      if (cancelled || !audio) return
+      window.clearTimeout(fallback)
+      previousSeconds += duration
+      index++
+      const track = tracks[index]
+      if (track) audio.src = track.url
+      else void complete()
+    }
+    async function play() {
+      if (cancelled || finished || !audio) return
+      if (!tracks[index]) { void complete(); return }
+      const duration = audio.duration
+      const elapsed = state.startedAt ? Math.max(0, (Date.now() - Date.parse(state.startedAt)) / 1000 - previousSeconds) : 0
+      if (Number.isFinite(duration) && elapsed >= duration) { next(duration); return }
+      if (elapsed > audio.currentTime && audio.readyState >= 1) audio.currentTime = elapsed
+      try {
+        await audio.play()
+        if (!cancelled) await recordStart()
+        if (!cancelled) setRetry(false)
+      } catch {
+        if (!cancelled) setRetry(true)
+      }
+    }
+    function ended() { next(audio!.duration || tracks[index]?.durationSeconds || 0) }
+    function failed() {
+      // An unavailable file consumes its advertised duration, then releases the next question.
+      const duration = Math.max(2, tracks[index]?.durationSeconds ?? 5)
+      window.clearTimeout(fallback)
+      fallback = window.setTimeout(() => next(duration), duration * 1000)
+    }
+    audio.addEventListener('loadedmetadata', play)
+    audio.addEventListener('ended', ended)
+    audio.addEventListener('error', failed)
+    retryPlayback.current = () => { void play() }
+    const gesture = () => {
+      if (audio.paused && !audio.error && audio.readyState >= 1 && tracks[index]) void play()
+    }
+    window.addEventListener('pointerdown', gesture)
+    window.addEventListener('keydown', gesture)
+    if (tracks[0]) audio.src = tracks[0].url
     return () => {
       cancelled = true
+      retryPlayback.current = () => {}
+      window.clearTimeout(fallback)
+      audio.removeEventListener('loadedmetadata', play)
+      audio.removeEventListener('ended', ended)
+      audio.removeEventListener('error', failed)
+      window.removeEventListener('pointerdown', gesture)
+      window.removeEventListener('keydown', gesture)
+      audio.pause()
     }
-  }, [audioGroupId, isLocked, mode, src])
+  }, [])
+  return <>
+    <audio ref={audioRef} preload="auto" className="hidden" />
+    {retry && <button type="button" onClick={() => retryPlayback.current()}>Tiếp tục phần nghe</button>}
+  </>
+}
 
-  // Nếu người dùng vừa tải lại trang (F5) khiến trình duyệt yêu cầu 1 tương tác chuột để phát tiếp tiếng:
-  // tự động bắt cú click/phím đầu tiên trên trang để phát tiếp ngay mà không hiện bất kỳ nút tua/dừng nào.
-  useEffect(() => {
-    if (mode !== 'exam_strict_once' || !needsGesture || isLocked) return
-
-    const resumeOnInteraction = () => {
-      const audio = audioRef.current
-      if (!audio) return
-      audio.playbackRate = 1
-      void audio
-        .play()
-        .then(() => {
-          setNeedsGesture(false)
-          onPlayStartedRef.current?.(audioGroupId)
-        })
-        .catch(() => {
-          // giữ trạng thái chờ thao tác tiếp theo
-        })
-    }
-
-    window.addEventListener('pointerdown', resumeOnInteraction, { once: true })
-    window.addEventListener('keydown', resumeOnInteraction, { once: true })
-    return () => {
-      window.removeEventListener('pointerdown', resumeOnInteraction)
-      window.removeEventListener('keydown', resumeOnInteraction)
-    }
-  }, [audioGroupId, isLocked, mode, needsGesture])
-
-  if (mode === 'review') {
-    return (
-      <SharedAudioPlayer
-        src={src}
-        showLabel
-        labelText="Âm thanh:"
-        defaultDurationSeconds={durationSeconds}
-      />
-    )
-  }
-
-  if (isLocked) {
-    return null
-  }
-
-  const finishOnce = () => {
-    if (completedGroupRef.current === audioGroupId) return
-    completedGroupRef.current = audioGroupId
-    onPlayCompletedRef.current?.(audioGroupId)
-  }
-
-  return (
-    <audio
-      ref={audioRef}
-      src={src}
-      preload="auto"
-      className="hidden"
-      onRateChange={(e) => {
-        if (e.currentTarget.playbackRate !== 1) {
-          e.currentTarget.playbackRate = 1
-        }
-      }}
-      onEnded={finishOnce}
-      onError={() => {
-        // Trường hợp đường dẫn âm thanh lỗi kỹ thuật: chờ hết thời lượng dự kiến rồi tự động chuyển câu để không làm kẹt bài thi
-        window.setTimeout(finishOnce, Math.max(2, durationSeconds) * 1000)
-      }}
-    />
-  )
+export default function TestAudioPlayer(props: ExamProps | ReviewProps) {
+  if (props.mode === 'review') return <SharedAudioPlayer src={props.src} showLabel labelText="Âm thanh:" defaultDurationSeconds={props.durationSeconds ?? 5} />
+  if (props.state.status === 'LOCKED' || props.state.status === 'COMPLETED') return null
+  return <ListeningAudio key={props.state.audioGroupId} {...props} />
 }

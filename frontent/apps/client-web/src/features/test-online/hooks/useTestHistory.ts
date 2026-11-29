@@ -32,6 +32,7 @@ export function useTestHistory(filters?: TestHistoryFilterParams) {
     fetcher,
     [studentScope, keyword, testSlug, status, fromDate, toDate, sortOrder],
     {
+      revalidateOnMount: true,
       queryKey: CLIENT_QUERY_KEYS.testOnline.history(studentScope, {
         keyword,
         testSlug,
@@ -45,9 +46,11 @@ export function useTestHistory(filters?: TestHistoryFilterParams) {
 }
 
 export function useTestHistoryDetail(attemptId: string) {
+  const scope = useAuth().user?.id ?? 'guest'
   const fetcher = useCallback(() => historyApi.getHistoryDetail(attemptId), [attemptId])
-  return useAsync(fetcher, [attemptId], {
-    queryKey: CLIENT_QUERY_KEYS.testOnline.historyDetail(attemptId),
+  return useAsync(fetcher, [scope, attemptId], {
+    queryKey: CLIENT_QUERY_KEYS.testOnline.historyDetail(scope, attemptId),
+    revalidateOnMount: true,
     enabled: Boolean(attemptId),
   })
 }

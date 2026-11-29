@@ -2,16 +2,16 @@
 
 ## 1. Phiên vừa rồi
 
-- **Yêu cầu** — Hoàn thành 9 thao tác biên soạn đề TOEIC bước 15. Nhân sự tạo, sửa, nhân bản và xuất bản đề theo quyền và phạm vi phụ trách. Mỗi lượt thi gắn với phiên bản đề, đáp án và bảng quy đổi tại thời điểm mở lượt.
-- **Công việc đã làm** — Thêm module `src/modules/test-authoring`, bộ kiểm thử HTTP `tests/modules/test-authoring.test.ts` và cập nhật hợp đồng `docs_api/15-test-authoring.yaml`. Trình biên tập dùng API tra cứu thang điểm, nhận URL media cố định và kiểm tra phiên bản khi lưu hoặc xuất bản. Bật lại đề đã ẩn khôi phục phiên bản đã phát hành. Bản sửa được xuất bản bằng thao tác riêng.
-- **Thay đổi DB** — Migration `017_test_authoring.sql` bổ sung người tạo, bản nháp, thông tin đề theo phiên bản, tên người phát hành và mã biên tập. Khi xuất bản, nội dung và đáp án được ghi vào các bảng riêng theo UUID phiên bản và chốt cùng ID bảng quy đổi. Schema gồm 69 bảng nghiệp vụ.
-- **Kết quả kiểm chứng** — Backend đạt 115/115 kiểm thử trên PostgreSQL 18, gồm 8 kiểm thử bước 15 và đối chiếu schema với migration. Đã kiểm tra đề 200 câu, ghi đồng thời, xuất bản phiên bản mới khi có lượt thi và sửa đề cũ. Hai cổng đều đạt 15/15 kiểm thử và qua lint. Backend cùng hai cổng qua typecheck và build. Vite cảnh báo gói JavaScript chính của client-web vượt 500 kB sau thu gọn.
-- **Việc cần người dùng làm** — Khi triển khai, cấu hình `DATABASE_URL` và chạy `npm run db:migrate` từ `backend` để áp dụng migration 017. Khi phát hành đề đầu tiên, chọn thang điểm Listening & Reading có bảng quy đổi đang hoạt động.
+- **Yêu cầu** — Hoàn thành 12 API thi TOEIC trực tuyến ở bước 16. Mỗi lượt thuộc một tài khoản hoặc trình duyệt khách và gắn với phiên bản đề, đáp án, bảng quy đổi khi bắt đầu. Máy chủ kiểm tra thời hạn và chấm bài.
+- **Công việc đã làm** — Thêm các module `test-online`, `test-catalog`, `test-progress`, `test-grading`, gắn router và cập nhật `docs_api/16-test-online.yaml`. Cổng học viên khôi phục đúng phiên bản, lưu từng câu trả lời và tiếp tục âm thanh từ vị trí đã nghe. Thêm `tests/modules/test-online.test.ts` và `tests/testOnlineAudio.test.mjs` ở client-web, bổ sung kiểm tra đọc đề sau khi xuất bản vào `test-authoring.test.ts`.
+- **Thay đổi DB** — Migration `018_test_online.sql` bổ sung mã băm phiên khách, trạng thái thông báo khi kết thúc Listening, nội dung chữa bài và các view đọc đề, lượt thi, kết quả. Khi nâng cấp từ 017, các lượt đã liên kết hồ sơ học viên nhận ID tài khoản và kết quả cũ lấy lại chi tiết từ đáp án theo phiên bản. Đường dẫn âm thanh mẫu được lưu khi xuất bản. Schema vẫn có 69 bảng nghiệp vụ.
+- **Kết quả kiểm chứng** — Backend đạt 123/123 kiểm thử trên PostgreSQL 18, client-web 16/16 và staff-web 15/15. Typecheck và build thành công ở cả ba ứng dụng, frontend qua lint. Đã thử nâng cấp từ 017 với bài đã nộp. Vite cảnh báo gói chính client-web 548,49 kB sau thu gọn.
+- **Việc cần người dùng làm** — Khi triển khai, cấu hình `DATABASE_URL` và chạy `npm run db:migrate` trong `backend` để áp dụng migration 018 vào cơ sở dữ liệu đích.
 
 ## 2. Các điểm đang mở
 
 - Bước 07 đã có API tiếp nhận khách web. Lead mới lưu được với `assigned_sale_id` trống và có thể được giao cho Sales bằng API cập nhật. Quy tắc tự động chia khách theo cơ sở hay phân công thủ công đang chờ người dùng chọn.
-- Bước tiếp theo là 16 theo `docs_api/16-test-online.yaml`. Khi mở lượt thi, dùng `test_versions.id` của đề đang phát hành. Khi tiếp tục hoặc chấm bài, đọc nội dung, đáp án và bảng quy đổi từ phiên bản đã gắn với chính lượt đó. Lượt khách cần cookie riêng để phân biệt trình duyệt.
+- Bước tiếp theo là 17 theo `docs_api/17-portal-reporting.yaml`, gồm tổng quan học viên, dashboard nhân sự và báo cáo theo cơ sở, kỳ.
 - Học liệu bước 13 chỉ hiện trên website khi thuộc phạm vi `public_web`, chuyên mục L&R hoặc review đề, trạng thái published và tệp ready. Quyền tải tệp bên ngoài hệ thống do nơi lưu trữ quản lý. Những giá trị cũ `ZIP`, `ARTICLE` và `BY_GROUP` được giữ trong cơ sở dữ liệu và nằm ngoài hợp đồng màn hình quản trị bước 13.
 - Thông tin liên hệ ở đầu và chân trang client-web vẫn dùng cấu hình tĩnh.
 - Bài còn mở nhận lượt nộp sau hạn với trạng thái `LateSubmitted`. Bước 17 có thể dùng `student_submission_results` theo ID hồ sơ học viên đã xác thực để dựng tổng quan cổng học viên. Điểm Demo tự báo có cờ xác nhận riêng. Bảng điểm giảng viên tính theo các đầu điểm đã có, với trọng số bài tập 15%, quiz và đánh giá thường xuyên 15%, giữa khóa 30%, cuối khóa 40%.

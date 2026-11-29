@@ -163,7 +163,7 @@ export default function TestDetailPage() {
         </div>
 
         <div className="border-l border-[#F2D5B8] px-4 py-3 text-sm font-medium text-[#4A5568]">
-          {part.standardToeicCount} CÂU
+          {part.questionCount} CÂU
         </div>
       </div>
     )

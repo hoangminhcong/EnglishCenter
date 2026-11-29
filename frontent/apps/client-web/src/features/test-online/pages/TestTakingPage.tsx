@@ -292,13 +292,9 @@ export default function TestTakingPage() {
 
   const handleSelectAnswer = async (questionId: string, optionId: string) => {
     if (!attempt || attempt.status !== 'in_progress') return
-    const nextAnswers = {
-      ...attempt.answers,
-      [questionId]: optionId,
-    }
     setSelectedQuestionId(questionId)
     const updated = await attemptApi.saveAttemptProgress(attempt.id, {
-      answers: nextAnswers,
+      answers: { [questionId]: optionId },
       currentQuestionId: questionId,
     })
     setLocalAttempt(updated)

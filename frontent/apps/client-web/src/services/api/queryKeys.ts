@@ -38,8 +38,8 @@ export const CLIENT_QUERY_KEYS = {
     all: ['test-online'] as const,
     tests: () => ['test-online', 'tests'] as const,
     testBySlug: (slug: string) => ['test-online', 'test-slug', slug] as const,
-    attemptSession: (attemptId: string) => ['test-online', 'attempt-session', attemptId] as const,
-    attemptResult: (attemptId: string) => ['test-online', 'attempt-result', attemptId] as const,
+    attemptSession: (scope: string, attemptId: string) => ['test-online', 'attempt-session', scope, attemptId] as const,
+    attemptResult: (scope: string, attemptId: string) => ['test-online', 'attempt-result', scope, attemptId] as const,
     history: (
       studentScope: string,
       filters: {
@@ -51,7 +51,7 @@ export const CLIENT_QUERY_KEYS = {
         sortOrder: string
       },
     ) => ['test-online', 'history', studentScope, filters] as const,
-    historyDetail: (attemptId: string) => ['test-online', 'history-detail', attemptId] as const,
+    historyDetail: (scope: string, attemptId: string) => ['test-online', 'history-detail', scope, attemptId] as const,
   },
   studentPortal: {
     dataset: (studentId: string) => ['student-portal', 'dataset', studentId] as const,

@@ -1,8 +1,10 @@
+import { useAuth } from '@/features/auth/hooks/useAuth'
 import { useCallback } from 'react'
 import { useAsync } from '@/hooks/useAsync'
 import { CLIENT_QUERY_KEYS } from '@/services/api/queryKeys'
 import { attemptApi } from '@/features/test-online/api/attemptApi'
 import { testApi } from '@/features/test-online/api/testApi'
+import { USE_MOCK_API } from '@/services/api/apiConfig'
 import type { Test, TestAttempt } from '@/features/test-online/types/test.types'
 
 export interface ActiveAttemptSession {
@@ -11,6 +13,7 @@ export interface ActiveAttemptSession {
 }
 
 export function useTestAttemptSession(attemptId: string) {
+  const scope = useAuth().user?.id ?? 'guest'
   const fetcher = useCallback(async (): Promise<ActiveAttemptSession | null> => {
     if (!attemptId) return null
     const attempt = await attemptApi.getAttemptById(attemptId)
@@ -20,26 +23,28 @@ export function useTestAttemptSession(attemptId: string) {
     return { attempt, test }
   }, [attemptId])
 
-  return useAsync(fetcher, [attemptId], {
-    queryKey: CLIENT_QUERY_KEYS.testOnline.attemptSession(attemptId),
+  return useAsync(fetcher, [scope, attemptId], {
+    queryKey: CLIENT_QUERY_KEYS.testOnline.attemptSession(scope, attemptId),
+    revalidateOnMount: true,
     enabled: Boolean(attemptId),
   })
 }
 
 export function useTestAttemptResult(attemptId: string) {
+  const scope = useAuth().user?.id ?? 'guest'
   const fetcher = useCallback(async () => {
     if (!attemptId) return null
     const result = await attemptApi.getAttemptResult(attemptId)
     if (!result) return null
-    const test =
-      (await testApi.getTestById(result.testId)) ??
-      (await testApi.getTestBySlug(result.testSlug))
+    const test = (await testApi.getTestById(result.testId)) ??
+      (USE_MOCK_API ? await testApi.getTestBySlug(result.testSlug) : null)
     const attempt = await attemptApi.getAttemptById(attemptId)
     return { result, test, attempt }
   }, [attemptId])
 
-  return useAsync(fetcher, [attemptId], {
-    queryKey: CLIENT_QUERY_KEYS.testOnline.attemptResult(attemptId),
+  return useAsync(fetcher, [scope, attemptId], {
+    queryKey: CLIENT_QUERY_KEYS.testOnline.attemptResult(scope, attemptId),
+    revalidateOnMount: true,
     enabled: Boolean(attemptId),
   })
 }

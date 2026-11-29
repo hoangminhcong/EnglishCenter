@@ -9,7 +9,7 @@ info:
 
     Phản hồi thành công có {success:true,data,message?}. Client bóc data đúng một lần. Danh sách khai báo array cần trả data là mảng, kể cả khi rỗng. Nhiều bảng lọc và phân trang trong trình duyệt. Endpoint trả bundle phải giữ nguyên các trường tổng hợp. Lệnh 204 có body rỗng.
 
-    x-backend-status phân biệt implemented (đã gắn router), partial (mới hỗ trợ học viên) và planned (cần xây). x-frontend trỏ tới nơi gọi trong repo. Hai GET ghi contract-only được giữ từ đặc tả cũ cho đồng bộ CMS. Mã HTTP và RBAC cho phần planned là hợp đồng đề xuất để triển khai.
+    Mười hai thao tác đã được gắn router. Chủ lượt là tài khoản đã xác thực hoặc trình duyệt có cookie khách.
 
     Với nhân sự, áp dụng permission và scope theo phiên, gồm OWN, TEAM, BRANCH hoặc ALL. x-permissions-any liệt kê các quyền có thể mở thao tác. Các điều kiện theo trạng thái được ghi tại description. Xác thực lại dữ liệu tham chiếu, chủ sở hữu, danh tính người thao tác và giờ hệ thống tại server. Khi ID cùng xuất hiện ở URL và body, yêu cầu chúng khớp.
 servers:
@@ -43,7 +43,7 @@ paths:
       tags: [TestOnline]
       summary: Khôi phục trạng thái lượt thi của chủ phiên
       operationId: testOnlineGetAttemptById
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:111 (getAttemptById)']
       security:
       - cookieAuth: []
@@ -77,7 +77,7 @@ paths:
       operationId: testOnlineDiscardInProgressAttempt
       description: Đóng lượt đang làm của chủ phiên, tránh khôi phục lại từ in-progress. Enum client chỉ có in_progress/submitted/expired.
         Nhánh mock biểu diễn lượt bỏ bằng expired.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:66 (discardInProgressAttempt)']
       security:
       - cookieAuth: []
@@ -110,7 +110,7 @@ paths:
       description: Ba dạng body gồm tiến độ câu hỏi, {audioGroupId,status} và {action:'confirm_part_intro',partNumber,firstQuestionId?}.
         Kiểm tra câu và lựa chọn thuộc phiên bản/Part đã chọn. Chỉ ghi khi lượt còn mở, giữ trạng thái audio qua
         reload, dùng giờ server để dừng/tiếp tục đồng hồ ở màn giới thiệu.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend:
       - frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:145 (saveAttemptProgress)
       - frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:185 (updateAudioStatus)
@@ -167,7 +167,7 @@ paths:
       summary: Đọc điểm và lời giải sau khi kết thúc lượt thi
       operationId: testOnlineGetAttemptResult
       description: Chỉ trả kết quả đã chấm của chủ lượt. Trước khi có kết quả, adapter xử lý 404.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:279 (getAttemptResult)']
       security:
       - cookieAuth: []
@@ -202,7 +202,7 @@ paths:
       description: Chấm trên đáp án và thang điểm của phiên bản đã chốt. Kiểm tra hạn bằng giờ server. Ghi kết quả
         và kết thúc lượt trong cùng giao dịch. Retry trả lại cùng kết quả. Với bài làm một phần, các điểm quy đổi
         có thể null. Trả reviews và thống kê từng Part.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:245 (submitAttempt)']
       security:
       - cookieAuth: []
@@ -239,7 +239,7 @@ paths:
       operationId: testOnlineFindInProgressAttemptByTestSlug
       description: Lọc theo chủ phiên, testSlug và in_progress. Khi chưa có lượt đang làm, trả 200 với data=null.
         Adapter cũng xử lý 404.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:38 (findInProgressAttemptByTestSlug)']
       security:
       - cookieAuth: []
@@ -278,9 +278,9 @@ paths:
       summary: Khởi tạo lượt làm đề theo thời lượng và các Part đã chọn
       operationId: testOnlineStartAttempt
       description: Kiểm tra đề công khai, testId/testSlug cùng đề, Part và thời lượng được phép. Server gắn chủ
-        sở hữu, chốt phiên bản đề và thang điểm, sinh startedAt và deadlineAt. Đề xuất cấp cookie khách riêng khi
+        sở hữu, chốt phiên bản đề và thang điểm, sinh startedAt và deadlineAt. Cấp cookie khách riêng khi
         chưa đăng nhập để giữ luồng làm bài hiện có.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/test-online/api/attemptApi.ts:85 (startAttempt)']
       security:
       - cookieAuth: []
@@ -327,9 +327,9 @@ paths:
       summary: Tra lịch sử thi của chủ phiên
       operationId: testOnlineGetHistory
       description: Lọc theo chủ phiên rồi theo từ khóa, slug, trạng thái và khoảng ngày. SortOrder mặc định newest.
-        attemptSequenceNumber là số thứ tự làm cùng đề theo trình tự thời gian. UI nhận mảng đầy đủ. Đề xuất trả
+        attemptSequenceNumber là số thứ tự làm cùng đề theo trình tự thời gian. UI nhận mảng đầy đủ. Trả
         mảng rỗng cho trình duyệt chưa có phiên khách hay tài khoản.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/test-online/api/historyApi.ts:34 (getHistory)']
       security:
       - cookieAuth: []
@@ -396,7 +396,7 @@ paths:
       operationId: testOnlineGetHistoryDetail
       description: Trả bộ {attempt,result,test} của cùng chủ sở hữu. result có thể null khi chưa chấm. test là nội
         dung tương ứng với phiên bản đã làm.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/test-online/api/historyApi.ts:106 (getHistoryDetail)']
       security:
       - cookieAuth: []
@@ -425,7 +425,7 @@ paths:
       operationId: testOnlineGetTests
       description: Chỉ xuất bản phiên bản hợp lệ, trả mảng Test theo DTO của client. Lược bỏ answerKeys, lời giải,
         transcript đáp án và dữ liệu biên tập ở mọi cấp.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/test-online/api/testApi.ts:41 (getTests)']
       security: []
       responses:
@@ -455,7 +455,7 @@ paths:
       operationId: testOnlineGetTestBySlug
       description: Trang thiết lập và hiển thị đề cần parts, questionGroups, questions và options của bản công khai
         hiện hành. Dùng cùng bộ lọc đáp án như danh sách.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/test-online/api/testApi.ts:51 (getTestBySlug)']
       security: []
       responses:
@@ -485,7 +485,7 @@ paths:
       description: useTestAttemptSession tải /id/{testId} ngay sau khi đọc attempt và không truyền versionId. Đề
         xuất cho TestAttempt.testId tham chiếu định danh nội dung phiên bản bất biến có thể tra tại route này. List/slug
         dùng phiên bản hiện hành. Version cũ phải khôi phục được cho chủ lượt thi sau lần xuất bản kế tiếp.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/test-online/api/testApi.ts:65 (getTestById)']
       security: []
       responses:
@@ -983,7 +983,7 @@ components:
           durationSeconds: {type: number}
     TestDifficulty:
       type: string
-      enum: [Cơ bản (350+), Trung cấp (550+), Chuẩn ETS (700+), Nâng cao (850+)]
+      enum: [Cơ bản (350+), Trung cấp (550+), Khá (650+), Chuẩn ETS (700+), Nâng cao (750+), Nâng cao (850+), Chuyên sâu (850+)]
     TestHistoryDetailPayload:
       type: object
       required: [attempt, result, test]

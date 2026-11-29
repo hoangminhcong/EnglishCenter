@@ -162,6 +162,7 @@ export const attemptApi = {
     const updated: TestAttempt = {
       ...current,
       ...patch,
+      answers: { ...current.answers, ...patch.answers },
       deadlineAt: nextDeadlineAt,
       timerPausedAt:
         patch.currentStage === 'part_intro'

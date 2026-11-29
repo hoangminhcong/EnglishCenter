@@ -80,7 +80,8 @@ export async function insertVersion(id: string, number: number, meta: Metadata, 
   const { rows } = await db.query<{ id: string }>(`INSERT INTO test_versions(test_id,version_number,version_code,
     score_scale_version_id,conversion_version_id,total_questions,change_note,status,published_at,published_by_user_id,
     publisher_label,metadata_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7,'PUBLISHED',now(),$8,
-    (SELECT full_name FROM employee_profiles WHERE user_id=$8),$9) RETURNING id`,
+    (SELECT full_name FROM employee_profiles WHERE user_id=$8),
+    $9::jsonb || jsonb_build_object('sampleCheckAudioUrl',(SELECT coalesce(sample_check_audio_url,'') FROM test_definitions WHERE id=$1))) RETURNING id`,
     [id, number, meta.code + '@v' + number, scale, conversion, total, note, actorId, meta]);
   return rows[0]!.id;
 }

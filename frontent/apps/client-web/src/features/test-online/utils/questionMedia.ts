@@ -168,6 +168,7 @@ export function normalizeGroupMedia(group: QuestionGroup): {
 export function isMultiQuestionSharedGroup(group: QuestionGroup): boolean {
   if (group.questions.length <= 1) return false
   const gMedia = normalizeGroupMedia(group)
+  if (group.partNumber <= 4 && !gMedia.audios.length && group.questions.some(q => normalizeQuestionMedia(q).audios.length)) return false
   return (
     gMedia.passages.length > 0 ||
     gMedia.images.length > 0 ||

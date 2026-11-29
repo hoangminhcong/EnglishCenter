@@ -129,12 +129,6 @@ export default function TestQuestionRenderer({
       : groupMedia.audios,
   )
 
-  // Khóa định danh audio cho chế độ thi 1 lần: ưu tiên audio riêng của câu đơn (nếu câu đơn có audio riêng), ngược lại dùng audioGroupId của nhóm
-  const effectiveExamAudioKey =
-    isSingleQuestionFrame && singleQuestion && (singleQMedia?.audios.length ?? 0) > 0 && groupMedia.audios.length === 0
-      ? singleQuestion.id
-      : (group.audioGroupId ?? group.id)
-
   const hasVisibleLeftContent =
     leftImages.length > 0 ||
     leftPassages.length > 0 ||
@@ -199,10 +193,8 @@ export default function TestQuestionRenderer({
             {leftAudios.map((aud) => (
               <TestAudioPlayer
                 key={aud.id}
-                audioGroupId={effectiveExamAudioKey}
                 src={aud.url}
                 durationSeconds={aud.durationSeconds}
-                status="LOCKED"
                 mode="review"
               />
             ))}
@@ -295,10 +287,8 @@ export default function TestQuestionRenderer({
                         {qMedia.audios.map((aud) => (
                           <TestAudioPlayer
                             key={aud.id}
-                            audioGroupId={question.id}
                             src={aud.url}
                             durationSeconds={aud.durationSeconds}
-                            status="LOCKED"
                             mode="review"
                           />
                         ))}
@@ -381,18 +371,15 @@ export default function TestQuestionRenderer({
   return (
     <div className="ec-reading-font">
       {/* Thẻ phát âm thanh ẩn cho câu/nhóm có audioUrl */}
-      {leftAudios.map((aud) => (
+      {audioGroupState && leftAudios.length > 0 && (
         <TestAudioPlayer
-          key={aud.id}
-          audioGroupId={effectiveExamAudioKey}
-          src={aud.url}
-          durationSeconds={aud.durationSeconds}
-          status={audioGroupState?.status ?? 'NOT_PLAYED'}
           mode="exam_strict_once"
+          tracks={leftAudios}
+          state={audioGroupState}
           onPlayStarted={onAudioPlayStarted}
           onPlayCompleted={onAudioPlayCompleted}
         />
-      ))}
+      )}
 
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[minmax(0,11fr)_minmax(0,10fr)]">
         {/* KHUNG TRÁI: Luôn giữ nguyên khung ở mọi Part 1–7 kể cả khi câu khuyết chữ / khuyết ảnh */}

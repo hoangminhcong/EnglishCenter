@@ -164,6 +164,11 @@ test('TOEIC draft authoring and immutable publication', { skip: !dbEnabled && 'S
     const live = await read();
     versionA = live.versionHistory[0].versionId;
     assert.ok(versionA);
+    const catalog = expect(await http('/public/tests/id/' + versionA));
+    assert.equal(catalog.title, created.title);
+    assert.deepEqual(catalog.parts.map((p: { partNumber: number }) => p.partNumber), [5]);
+    assert.equal(catalog.parts[0].questionGroups[0].questions[0].questionText, 'First prompt');
+    assert.doesNotMatch(JSON.stringify(catalog), /Private transcript|correctOptionId|answerKeys/);
     assert.equal(live.versionHistory[0].publishedBy, 'admin15');
     assert.equal(live.versionHistory[0].totalQuestions, 1);
     assert.equal(live.activeVersionNumber, 1);

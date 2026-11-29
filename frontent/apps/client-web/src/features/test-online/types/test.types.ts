@@ -1,10 +1,12 @@
+import type { TestDifficulty as CatalogDifficulty } from '@english-center/contracts'
+
 export type ToeicPartNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7
 
 export type ToeicSectionType = 'listening' | 'reading'
 
 export type TestSkillCategory = 'listening_reading' | 'speaking_writing'
 
-export type TestDifficulty = 'Cơ bản (350+)' | 'Trung cấp (550+)' | 'Chuẩn ETS (700+)' | 'Nâng cao (850+)'
+export type TestDifficulty = CatalogDifficulty | 'Chuẩn ETS (700+)'
 
 export type TestTypeLabel = 'Full Test 7 Parts' | 'Mini Test' | 'Luyện chuyên sâu'
 
