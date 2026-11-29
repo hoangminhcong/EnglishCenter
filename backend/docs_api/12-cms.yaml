@@ -44,7 +44,7 @@ paths:
       operationId: publicCatalogPublicHonors
       description: Đường dẫn đã có trong đặc tả cũ. Client hiện lấy bài thành tích từ /public/articles với category=student.
         Cả hai cách xuất dữ liệu đều phải áp dụng publicConsentGranted, status và anonymizeName.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: [contract-only]
       security: []
       responses:
@@ -69,7 +69,7 @@ paths:
       operationId: publicCatalogGetPublicJobs
       description: Trạng thái công khai gồm published và closed. So deadline với ngày nghiệp vụ Việt Nam để đóng
         ứng tuyển khi quá hạn.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/about/api/careerApi.ts:43 (getPublicJobs)']
       security: []
       responses:
@@ -98,7 +98,7 @@ paths:
       summary: Đọc thông tin một vị trí tuyển dụng
       operationId: publicCatalogGetPublicJobById
       description: Trả chi tiết theo id cho trạng thái published hoặc closed. Giao diện tự khóa ứng tuyển sau hạn.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/about/api/careerApi.ts:60 (getPublicJobById)']
       security: []
       responses:
@@ -125,7 +125,7 @@ paths:
       operationId: publicCatalogPublicCenter
       description: Đường dẫn đã có trong đặc tả cũ. Client hiện nhập dữ liệu từ config/center-info.ts. Muốn thay
         đổi từ CMS xuất hiện ở header/footer phải nối thêm adapter đọc dữ liệu.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: [contract-only]
       security: []
       responses:
@@ -146,7 +146,7 @@ paths:
       tags: [PublicCatalog]
       summary: Đọc tin đã xuất bản, mới nhất trước
       operationId: publicCatalogGetPublicNews
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/about/api/newsApi.ts:13 (getPublicNews)']
       security: []
       responses:
@@ -175,7 +175,7 @@ paths:
       summary: Đọc chi tiết tin tức
       operationId: publicCatalogGetPublicNewsById
       description: Tra bằng id, trả 404 với tin chưa công bố.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/about/api/newsApi.ts:24 (getPublicNewsById)']
       security: []
       responses:
@@ -200,7 +200,7 @@ paths:
       tags: [StaffCMS]
       summary: Liệt kê hồ sơ vinh danh và trạng thái đồng ý công khai
       operationId: staffCMSListAchievements
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/content/api/cmsApi.ts:675 (listAchievements)']
       security:
       - cookieAuth: []
@@ -229,7 +229,7 @@ paths:
       operationId: staffCMSUpsertAchievementCreate
       description: Khi xuất bản cần quyền achievements.publish và đồng ý công khai. Áp dụng ẩn danh khi chiếu sang
         /public/articles?category=student.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/content/api/cmsApi.ts:731 (upsertAchievement)']
       security:
       - cookieAuth: []
@@ -270,8 +270,8 @@ paths:
       summary: Cập nhật hồ sơ thành tích
       operationId: staffCMSUpsertAchievementUpdate
       description: Khi xuất bản cần quyền achievements.publish và đồng ý công khai. Áp dụng ẩn danh khi chiếu sang
-        /public/articles?category=student.
-      x-backend-status: planned
+        /public/articles?category=student. Nếu gửi updatedAt từ bản đã đọc và hồ sơ đã thay đổi, trả 409.
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/content/api/cmsApi.ts:726 (upsertAchievement)']
       security:
       - cookieAuth: []
@@ -312,7 +312,7 @@ paths:
       summary: Thu hồi sự đồng ý và gỡ thành tích công khai
       operationId: staffCMSRevokeAchievementConsent
       description: Lưu reasonNote và nhật ký, gỡ bản công khai và ngừng trả qua danh sách/chi tiết bài viết.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/content/api/cmsApi.ts:778 (revokeAchievementConsent)']
       security:
       - cookieAuth: []
@@ -347,7 +347,7 @@ paths:
       tags: [StaffCMS]
       summary: Đọc cấu hình trung tâm
       operationId: staffCMSGetCenterInfo
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/content/api/cmsApi.ts:402 (getCenterInfo)']
       security:
       - cookieAuth: []
@@ -372,7 +372,7 @@ paths:
       tags: [StaffCMS]
       summary: Lưu thông tin trung tâm và mạng xã hội
       operationId: staffCMSUpdateCenterInfo
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/content/api/cmsApi.ts:413 (updateCenterInfo)']
       security:
       - cookieAuth: []
@@ -406,7 +406,7 @@ paths:
       tags: [StaffCMS]
       summary: Liệt kê tin tuyển dụng trong CMS
       operationId: staffCMSListJobs
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/content/api/cmsApi.ts:593 (listJobs)']
       security:
       - cookieAuth: []
@@ -434,7 +434,7 @@ paths:
       summary: Tạo tin tuyển dụng
       operationId: staffCMSUpsertJobCreate
       description: Khi thay đổi trạng thái xuất bản, kiểm tra thêm quyền jobs.publish.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/content/api/cmsApi.ts:635 (upsertJob)']
       security:
       - cookieAuth: []
@@ -475,7 +475,7 @@ paths:
       summary: Cập nhật tin tuyển dụng
       operationId: staffCMSUpsertJobUpdate
       description: Khi thay đổi trạng thái xuất bản, kiểm tra thêm quyền jobs.publish.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/content/api/cmsApi.ts:630 (upsertJob)']
       security:
       - cookieAuth: []
@@ -510,7 +510,7 @@ paths:
       tags: [StaffCMS]
       summary: Liệt kê tin tức để biên tập
       operationId: staffCMSListNews
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/content/api/cmsApi.ts:496 (listNews)']
       security:
       - cookieAuth: []
@@ -538,7 +538,7 @@ paths:
       summary: Tạo tin tức
       operationId: staffCMSUpsertNewsCreate
       description: Khi thay đổi trạng thái xuất bản, kiểm tra thêm quyền news.publish.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/content/api/cmsApi.ts:553 (upsertNews)']
       security:
       - cookieAuth: []
@@ -579,7 +579,7 @@ paths:
       summary: Cập nhật tin tức
       operationId: staffCMSUpsertNewsUpdate
       description: Khi thay đổi trạng thái xuất bản, kiểm tra thêm quyền news.publish.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/content/api/cmsApi.ts:548 (upsertNews)']
       security:
       - cookieAuth: []
@@ -785,7 +785,7 @@ components:
           enum: [draft, archived, published, closed]
     JobType:
       type: string
-      enum: [Toàn thời gian, Bán thời gian]
+      enum: [Toàn thời gian, Bán thời gian, Thực tập, Cộng tác viên]
     ManagedAchievementRecord:
       type: object
       required:
@@ -1049,6 +1049,7 @@ components:
         publicConsentGranted: {type: boolean}
         consentNote: {type: string}
         id: {type: string}
+        updatedAt: {type: string, description: Giá trị updatedAt từ lần đọc hồ sơ này.}
     StaffCMSUpsertJobCreateBody:
       type: object
       required:

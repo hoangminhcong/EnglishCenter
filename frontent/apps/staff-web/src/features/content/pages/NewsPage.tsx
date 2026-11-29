@@ -676,6 +676,7 @@ export function NewsPage() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <MediaUploadBox
+              persistImage
               label="Ảnh đại diện bài viết (Thumbnail)"
               kind="image"
               value={
@@ -691,7 +692,7 @@ export function NewsPage() {
                   : null
               }
               onChange={(media) =>
-                setFormState({ ...formState, thumbnail: media?.url ?? '' })
+                setFormState(current => ({ ...current, thumbnail: media?.url ?? '' }))
               }
             />
             <InputField

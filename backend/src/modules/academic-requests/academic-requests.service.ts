@@ -7,7 +7,7 @@ import * as enrollments from '../enrollments/enrollments.service.ts';
 import type { CreateRequest, Support, Transition } from './academic-requests.schema.ts';
 import * as repo from './academic-requests.repository.ts';
 
-export const { list } = repo;
+export const { list, forStudent } = repo;
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 const transitions: Record<Transition['toStatus'], Transition['toStatus'][]> = {
   Pending: ['Reviewing', 'Approved', 'Rejected', 'Cancelled'], Reviewing: ['Approved', 'Rejected', 'Cancelled'],

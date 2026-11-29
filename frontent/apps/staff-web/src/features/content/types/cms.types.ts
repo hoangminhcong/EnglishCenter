@@ -72,6 +72,11 @@ export interface ManagedJobRecord {
 
 export type AchievementVisibilityStatus = 'draft' | 'published' | 'hidden' | 'archived'
 
+export type AchievementInput = Omit<ManagedAchievementRecord, 'id' | 'updatedAt'> & {
+  id?: string
+  updatedAt?: string
+}
+
 export interface ManagedAchievementRecord {
   id: string
   slug: string

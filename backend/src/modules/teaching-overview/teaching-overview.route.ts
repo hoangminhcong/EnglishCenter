@@ -1,0 +1,32 @@
+import { Router } from 'express';
+import { requireAuth } from '../../shared/middlewares/auth.middleware.ts';
+import { requirePermission, requireAnyPermission } from '../../shared/middlewares/rbac.middleware.ts';
+import { validateBody, validateQuery } from '../../shared/middlewares/validate.middleware.ts';
+import { planBody, attendanceBody } from '../teaching-sessions/teaching-sessions.service.ts';
+import { gradeBody } from '../teaching-grades/teaching-grades.service.ts';
+import { createBody, updateBody, closeBody, submissionBody, gradingBody } from '../teaching-assignments/teaching-assignments.service.ts';
+import { classQuery, gradeQuery, dateQuery } from './teaching-overview.schema.ts';
+import * as c from './teaching-overview.controller.ts';
+
+export const studentSubmissionsRouter = Router();
+studentSubmissionsRouter.post('/assignments/:id/submissions', requireAuth, validateBody(submissionBody), c.submit);
+
+export const teacherRouter = Router();
+teacherRouter.use(requireAuth);
+teacherRouter.get('/classes', requirePermission('teacher.classes.view'), c.assigned);
+teacherRouter.get('/classes/:id', requirePermission('teacher.classes.view'), c.detail);
+teacherRouter.get('/dashboard', requirePermission('teacher.dashboard.view'), validateQuery(dateQuery), c.dashboard);
+teacherRouter.get('/schedule', requirePermission('teacher.schedule.view'), c.schedule);
+teacherRouter.get('/progress', requirePermission('teacher.classes.view'), validateQuery(classQuery), c.progress);
+teacherRouter.get('/teaching-plans', requirePermission('teaching-plan.view'), validateQuery(classQuery), c.plans);
+teacherRouter.put('/teaching-plans/:id', requirePermission('teaching-plan.update'), validateBody(planBody), c.savePlan);
+teacherRouter.get('/attendance/:id', requirePermission('attendance.view'), validateQuery(dateQuery), c.attendance);
+teacherRouter.post('/attendance', requireAnyPermission('attendance.create', 'attendance.update'), validateBody(attendanceBody), c.saveAttendance);
+teacherRouter.get('/grades', requirePermission('grades.view'), validateQuery(gradeQuery), c.gradebook);
+teacherRouter.post('/grades', requirePermission('grades.create'), validateBody(gradeBody), c.createGrade);
+teacherRouter.put('/grades/:id', requirePermission('grades.update'), validateBody(gradeBody), c.updateGrade);
+teacherRouter.get('/assignments', requirePermission('assignments.view'), validateQuery(classQuery), c.assignments);
+teacherRouter.post('/assignments', requirePermission('assignments.create'), validateBody(createBody), c.createAssignment);
+teacherRouter.put('/assignments/:id', requirePermission('assignments.update'), validateBody(updateBody), c.updateAssignment);
+teacherRouter.post('/assignments/:id/close', requirePermission('assignments.close'), validateBody(closeBody), c.closeAssignment);
+teacherRouter.post('/submissions/:id/grade', requirePermission('assignments.grade'), validateBody(gradingBody), c.gradeSubmission);

@@ -9,3 +9,6 @@ export async function detail(req: Request<{ id: string }>, res: Response) {
 export async function dashboard(req: Request, res: Response) {
   sendSuccess(res, await overview.dashboard(salesAccess(req.auth!.staffSession!, 'academic.dashboard.view'), res.locals.query.today));
 }
+export async function studentDetail(req: Request<{ id: string }>, res: Response) {
+  sendSuccess(res, await overview.studentDetail(req.params.id, salesAccess(req.auth!.staffSession!, 'students.view')));
+}

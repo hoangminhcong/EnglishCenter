@@ -14,6 +14,7 @@ export interface MediaUploadBoxProps {
   value: MediaRef | null
   onChange: (next: MediaRef | null) => void
   disabled?: boolean
+  persistImage?: boolean
 }
 
 const ACCEPT_MAP: Record<MediaKind, string> = {
@@ -28,6 +29,7 @@ export function MediaUploadBox({
   value,
   onChange,
   disabled = false,
+  persistImage = false,
 }: MediaUploadBoxProps) {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const seqRef = useRef(0)
@@ -44,6 +46,7 @@ export function MediaUploadBox({
 
   useEffect(() => {
     return () => {
+      seqRef.current += 1
       revokePreviousBlobIfNeeded()
     }
   }, [])
@@ -53,6 +56,24 @@ export function MediaUploadBox({
     if (!file) return
     revokePreviousBlobIfNeeded()
     seqRef.current += 1
+    if (persistImage && kind === 'image') {
+      e.target.value = ''
+      if (!ACCEPT_MAP.image.split(',').includes(file.type) || file.size > 700 * 1024) {
+        setUrlError('Chọn ảnh PNG, JPEG, WebP hoặc GIF tối đa 700 KiB, hoặc gắn URL ảnh.')
+        return
+      }
+      const picked = seqRef.current
+      const reader = new FileReader()
+      reader.onload = () => {
+        if (picked !== seqRef.current || typeof reader.result !== 'string') return
+        onChange({ id: `media-image-${picked}`, kind, fileName: file.name, mimeType: file.type,
+          sizeBytes: file.size, url: reader.result, status: 'ready' })
+        setUrlError(null)
+      }
+      reader.onerror = () => { if (picked === seqRef.current) setUrlError('Không đọc được tệp ảnh.') }
+      reader.readAsDataURL(file)
+      return
+    }
     const objectUrl = URL.createObjectURL(file)
     createdBlobUrlRef.current = objectUrl
     const baseRef: MediaRef = {
@@ -153,6 +174,7 @@ export function MediaUploadBox({
                   size="sm"
                   variant="danger"
                   onClick={() => {
+                    seqRef.current += 1
                     revokePreviousBlobIfNeeded()
                     onChange(null)
                   }}
@@ -216,9 +238,9 @@ export function MediaUploadBox({
               Gắn URL
             </Button>
           </div>
-          {urlError && <p className="text-xs font-medium text-[#B93A2E]">{urlError}</p>}
         </div>
       )}
+      {urlError && <p className="text-xs font-medium text-[#B93A2E]">{urlError}</p>}
 
       <input
         ref={inputRef}

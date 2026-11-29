@@ -7,6 +7,7 @@ import type { StudentInput } from './academic-students.schema.ts';
 import * as repo from './academic-students.repository.ts';
 
 export { studentBody, type StudentInput } from './academic-students.schema.ts';
+export type { Student } from './academic-students.repository.ts';
 export const { list, attachRegistration } = repo;
 
 export async function student(id: string, access: SalesAccess, lock: boolean, db: DbClient = pool) {

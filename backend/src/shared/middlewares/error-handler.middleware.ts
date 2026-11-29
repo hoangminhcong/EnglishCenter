@@ -24,6 +24,10 @@ export function errorHandler(
     return;
   }
 
+  if (err && typeof err === 'object' && 'type' in err && err.type === 'entity.too.large') {
+    res.status(413).json({ success: false, error: { code: 'BAD_REQUEST', message: 'Nội dung vượt quá giới hạn 1 MiB. Hãy dùng URL cho ảnh lớn.' } });
+    return;
+  }
   logger.error({ err, requestId: req.requestId, path: req.originalUrl }, 'Unhandled API error');
   res.status(500).json({
     success: false,

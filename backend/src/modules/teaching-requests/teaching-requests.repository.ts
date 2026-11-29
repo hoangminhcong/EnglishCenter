@@ -19,8 +19,8 @@ export async function lockOffering(id: string, db: DbClient = pool) {
   return (await db.query<{ id: string; branch_id: string; teacher_id: string | null; status: string }>(
     'SELECT id,branch_id,teacher_id,status FROM classes WHERE id=$1 AND is_active AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
 }
-export async function assignedClasses(id: string, teacher: string, db: DbClient = pool) {
-  return (await db.query<{ id: string }>(`SELECT c.id FROM classes c WHERE id<>$1 AND is_active AND deleted_at IS NULL
+export async function assignedClasses(id: string | null, teacher: string, db: DbClient = pool) {
+  return (await db.query<{ id: string }>(`SELECT c.id FROM classes c WHERE id IS DISTINCT FROM $1::uuid AND is_active AND deleted_at IS NULL
     AND status NOT IN ('CANCELLED','COMPLETED') AND (teacher_id=$2 OR EXISTS
       (SELECT 1 FROM schedule_sessions s WHERE s.class_id=c.id AND s.teacher_id=$2 AND s.status<>'CANCELLED'))`, [id, teacher])).rows.map(r => r.id);
 }

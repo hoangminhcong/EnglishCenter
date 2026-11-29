@@ -16,6 +16,7 @@ import { StaffApiClientError, staffHttpClient } from '@/services/api/httpClient'
 import { mockDelay, readMockCollection, writeMockCollection } from '@/services/mock/mockStorage'
 import { createUniqueId } from '@/shared/utils/staffFormatters'
 import type {
+  AchievementInput,
   BranchOption,
   ManagedAchievementRecord,
   ManagedBranchRecord,
@@ -685,7 +686,7 @@ export const cmsApi = {
   },
 
   async upsertAchievement(
-    input: Omit<ManagedAchievementRecord, 'id' | 'updatedAt'> & { id?: string },
+    input: AchievementInput,
   ): Promise<ManagedAchievementRecord> {
     const normalizedSlug = slugifyVi(input.slug || input.studentFullName)
     if (!input.studentFullName.trim() || !normalizedSlug || !isValidSlug(normalizedSlug)) {
@@ -754,6 +755,9 @@ export const cmsApi = {
     if (input.id) {
       const idx = current.findIndex((a) => a.id === input.id)
       if (idx === -1) throw new StaffApiClientError('Không tìm thấy hồ sơ thành tích.', 404)
+      if (input.updatedAt && input.updatedAt !== current[idx]!.updatedAt) {
+        throw new StaffApiClientError('Hồ sơ đã thay đổi. Hãy mở lại hồ sơ để kiểm tra trạng thái đồng ý hiện tại.', 409)
+      }
       const updated: ManagedAchievementRecord = {
         ...current[idx]!,
         ...sanitized,

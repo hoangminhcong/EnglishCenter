@@ -26,7 +26,7 @@ test('schema.sql stays synchronized with all numbered SQL migrations and obeys D
 
   const tableMatches = [...schemaSql.matchAll(/^CREATE TABLE\s+([a-z0-9_]+)\s*\(/gm)];
   const tableNames = tableMatches.map((m) => m[1]);
-  assert.equal(tableNames.length, 67, `Expected 67 domain tables, found ${tableNames.length}`);
+  assert.equal(tableNames.length, 69, `Expected 69 domain tables, found ${tableNames.length}`);
 
   assert.equal(
     /\b(FLOAT|DOUBLE\s+PRECISION|REAL)\b/i.test(schemaSql),

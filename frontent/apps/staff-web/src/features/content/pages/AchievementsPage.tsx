@@ -30,10 +30,12 @@ import { useStaffAuth } from '@/features/auth/hooks/useStaffAuth'
 import { coursesApi } from '@/features/courses/api/coursesApi'
 import { cmsApi, formatAnonymizedStudentName } from '@/features/content/api/cmsApi'
 import type {
+  AchievementInput,
   AchievementVisibilityStatus,
   ManagedAchievementRecord,
 } from '@/features/content/types/cms.types'
 import { hasPermission } from '@/services/permissions/permissions.config'
+import { StaffApiClientError } from '@/services/api/httpClient'
 import { ActionGuard } from '@/app/guards/ActionGuard'
 import { MediaUploadBox } from '@/shared/components/MediaUploadBox'
 import { PageHeader } from '@/shared/components/PageHeader'
@@ -74,9 +76,7 @@ export function AchievementsPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [certMedia, setCertMedia] = useState<MediaRef | null>(null)
 
-  const [formState, setFormState] = useState<
-    Omit<ManagedAchievementRecord, 'id' | 'updatedAt'> & { id?: string }
-  >({
+  const [formState, setFormState] = useState<AchievementInput>({
     slug: '',
     studentFullName: '',
     anonymizeName: false,
@@ -105,9 +105,7 @@ export function AchievementsPage() {
   })
 
   const saveMutation = useMutation({
-    mutationFn: (
-      payload: Omit<ManagedAchievementRecord, 'id' | 'updatedAt'> & { id?: string },
-    ) => cmsApi.upsertAchievement(payload),
+    mutationFn: (payload: AchievementInput) => cmsApi.upsertAchievement(payload),
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['staff', 'cms', 'achievements'] })
       setEditorOpen(false)
@@ -118,6 +116,7 @@ export function AchievementsPage() {
       })
     },
     onError: (err) => {
+      if (err instanceof StaffApiClientError && err.status === 409) void refetch()
       setFormError(err instanceof Error ? err.message : 'Không thể lưu hồ sơ thành tích.')
     },
   })
@@ -139,6 +138,7 @@ export function AchievementsPage() {
       })
     },
     onError: (err) => {
+      if (err instanceof StaffApiClientError && err.status === 409) void refetch()
       notify({
         tone: 'error',
         title: 'Chưa thể đổi trạng thái hồ sơ',
@@ -231,6 +231,7 @@ export function AchievementsPage() {
     )
     setFormState({
       id: item.id,
+      updatedAt: item.updatedAt,
       slug: item.slug,
       studentFullName: item.studentFullName,
       anonymizeName: item.anonymizeName,
@@ -755,6 +756,7 @@ export function AchievementsPage() {
           </div>
 
           <MediaUploadBox
+            persistImage
             label="Ảnh phiếu điểm / Học viên vinh danh"
             kind="image"
             value={certMedia}

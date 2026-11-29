@@ -1,3 +1,5 @@
+import type { JobEmploymentType } from '@english-center/contracts'
+
 export type BranchStudyMode = 'Online' | 'Offline'
 
 export interface Branch {
@@ -34,7 +36,7 @@ export interface NewsPost {
   status?: PublishStatus
 }
 
-export type JobType = 'Toàn thời gian' | 'Bán thời gian'
+export type JobType = JobEmploymentType
 
 export interface JobPost {
   id: string

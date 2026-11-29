@@ -34,6 +34,13 @@ export async function offerings(access: Access, academic: boolean, id?: string, 
   return rows.map(row => row.item);
 }
 
+export async function unassigned(access: Access, db: DbClient = pool) {
+  return (await db.query(`SELECT jsonb_strip_nulls(to_jsonb(item)) AS data FROM (
+    SELECT ${offer},k.name AS "courseName",b.name AS "branchName" ${joined} WHERE ${live}
+    AND c.teacher_id IS NULL AND c.status IN ('OPEN','UPCOMING')
+    AND ($1::boolean OR c.branch_id=ANY($2::uuid[]) OR $3::uuid IS NOT NULL OR $4::uuid IS NOT NULL)) item
+    ORDER BY item."startDate",item."classCode"`, accessValues(access))).rows.map(r => r.data);
+}
 export async function publicSchedules(filter: ScheduleFilter, db: DbClient = pool) {
   const { rows } = await db.query(`SELECT ${basic},coalesce(nullif(k.schedule_title,''),k.name) AS "courseName",
     k.schedule_subtitle AS "courseSubtitle",b.name AS "branchName",b.short_label AS "branchShortLabel",${label} AS "classTypeLabel",

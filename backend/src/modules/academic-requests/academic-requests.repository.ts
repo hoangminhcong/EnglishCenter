@@ -18,6 +18,10 @@ export async function record(id: string, lock: boolean, db: DbClient = pool) {
   if (lock) await db.query('SELECT id FROM student_academic_requests WHERE id::text=$1 FOR UPDATE', [id]);
   return (await db.query<{ data: RequestData }>('SELECT data FROM academic_request_records WHERE id::text=$1', [id])).rows[0]?.data;
 }
+export async function forStudent(id: string, access: SalesAccess, db: DbClient = pool) {
+  return (await db.query<{ data: RequestData }>(`SELECT data FROM academic_request_records WHERE ${scopedRecords}
+    AND data->>'studentId'=$5 ORDER BY submitted_at DESC,id`, [...academicParams(access), id])).rows.map(r => r.data);
+}
 export async function profile(studentId: string | undefined, userId: string | undefined, db: DbClient = pool) {
   return (await db.query<{ id: string; status: string; course: string | null; current_class_id: string | null }>(
     `SELECT id,status,current_course_id AS course,current_class_id FROM student_profiles
