@@ -8,6 +8,7 @@ export function useStudyTopics(category: StudyZoneCategory) {
   const fetcher = useCallback(() => studyZoneApi.getTopics(category), [category])
   return useAsync(fetcher, [category], {
     queryKey: CLIENT_QUERY_KEYS.studyZone.topics(category),
+    revalidateOnMount: true,
   })
 }
 
@@ -15,6 +16,7 @@ export function useStudyExercise(exerciseId: string) {
   const fetcher = useCallback(() => studyZoneApi.getExerciseById(exerciseId), [exerciseId])
   return useAsync(fetcher, [exerciseId], {
     queryKey: CLIENT_QUERY_KEYS.studyZone.exercise(exerciseId),
+    revalidateOnMount: true,
     enabled: Boolean(exerciseId),
   })
 }

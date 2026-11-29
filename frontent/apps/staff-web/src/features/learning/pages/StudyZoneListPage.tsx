@@ -30,7 +30,7 @@ import type {
   ManagedStudyTopicRecord,
   StudyZoneCategoryMeta,
 } from '@/features/learning/types/learning.types'
-import { hasPermission } from '@/services/permissions/permissions.config'
+import { getEffectivePermissionScope, hasPermission } from '@/services/permissions/permissions.config'
 import { ActionGuard } from '@/app/guards/ActionGuard'
 import { PageHeader } from '@/shared/components/PageHeader'
 import { useToast } from '@/shared/feedback/useToast'
@@ -63,6 +63,8 @@ export function StudyZoneListPage() {
   const queryClient = useQueryClient()
 
   const canUpdate = hasPermission(user, 'study_zone.update')
+  const canPublish = hasPermission(user, 'study_zone.publish')
+  const canEditCategory = getEffectivePermissionScope(user, 'study_zone.update')?.type === 'ALL'
 
   const [tab, setTab] = useState<'exercises' | 'topics' | 'categories'>('exercises')
   const [search, setSearch] = useState('')
@@ -88,7 +90,7 @@ export function StudyZoneListPage() {
     shortDescription: '',
     level: 'Cơ bản (350+)',
     orderNumber: 1,
-    isPublished: true,
+    isPublished: canPublish,
   })
 
   const [catEditTarget, setCatEditTarget] = useState<StudyZoneCategoryMeta | null>(null)
@@ -145,6 +147,7 @@ export function StudyZoneListPage() {
     },
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ['staff', 'sz', 'exercises'] })
+      void queryClient.invalidateQueries({ queryKey: ['staff', 'sz', 'categories'] })
       setCreateExOpen(false)
       notify({
         tone: 'success',
@@ -162,7 +165,7 @@ export function StudyZoneListPage() {
     mutationFn: (payload: Omit<ManagedStudyTopicRecord, 'id'> & { id?: string }) =>
       learningApi.upsertSzTopic(payload),
     onSuccess: (saved) => {
-      void queryClient.invalidateQueries({ queryKey: ['staff', 'sz', 'topics'] })
+      void queryClient.invalidateQueries({ queryKey: ['staff', 'sz'] })
       setTopicModalOpen(false)
       setTopicError(null)
       if (createExOpen && saved.category === newExCategory) {
@@ -285,7 +288,7 @@ export function StudyZoneListPage() {
                     shortDescription: '',
                     level: 'Cơ bản (350+)',
                     orderNumber: topics.length + 1,
-                    isPublished: true,
+                    isPublished: canPublish,
                   })
                   setTopicModalOpen(true)
                 }}
@@ -534,6 +537,7 @@ export function StudyZoneListPage() {
                             <Button
                               size="sm"
                               variant="secondary"
+                              disabled={tp.isPublished && !canPublish}
                               onClick={() => {
                                 setTopicError(null)
                                 setTopicForm(tp)
@@ -590,7 +594,7 @@ export function StudyZoneListPage() {
                   </p>
                 </div>
 
-                <ActionGuard permission="study_zone.update">
+                {canEditCategory && (
                   <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#EEF4F8] pt-3">
                     <Button
                       size="sm"
@@ -619,7 +623,7 @@ export function StudyZoneListPage() {
                       <span>{cat.isActive ? 'Tạm ẩn danh mục' : 'Bật hiển thị'}</span>
                     </Button>
                   </div>
-                </ActionGuard>
+                )}
               </div>
             ))}
           </div>
@@ -762,7 +766,7 @@ export function StudyZoneListPage() {
                     shortDescription: '',
                     level: 'Cơ bản (350+)',
                     orderNumber: topics.length + 1,
-                    isPublished: true,
+                    isPublished: canPublish,
                   })
                   setTopicModalOpen(true)
                 }}
@@ -881,6 +885,7 @@ export function StudyZoneListPage() {
             <input
               type="checkbox"
               checked={topicForm.isPublished}
+              disabled={!canPublish}
               onChange={(e) => setTopicForm({ ...topicForm, isPublished: e.target.checked })}
             />
             <span>Hiển thị công khai chủ đề trên Study Zone</span>

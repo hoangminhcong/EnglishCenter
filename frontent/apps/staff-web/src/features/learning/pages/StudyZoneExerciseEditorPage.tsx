@@ -39,6 +39,7 @@ import type {
 import { hasPermission } from '@/services/permissions/permissions.config'
 import { ActionGuard } from '@/app/guards/ActionGuard'
 import { MediaUploadBox } from '@/shared/components/MediaUploadBox'
+import { USE_STAFF_MOCK_API } from '@/services/api/apiConfig'
 import { PageHeader } from '@/shared/components/PageHeader'
 import { useToast } from '@/shared/feedback/useToast'
 import { createUniqueId } from '@/shared/utils/staffFormatters'
@@ -60,7 +61,6 @@ export function StudyZoneExerciseEditorPage() {
   const { notify } = useToast()
   const queryClient = useQueryClient()
 
-  const canUpdate = hasPermission(user, 'study_zone.update')
   const canPublish = hasPermission(user, 'study_zone.publish')
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -86,23 +86,20 @@ export function StudyZoneExerciseEditorPage() {
   const [focusedPreviewQId, setFocusedPreviewQId] = useState<string | null>(null)
 
   const draft = editedDraft && editedDraft.id === data?.id ? editedDraft : (data ?? null)
+  const canUpdate = hasPermission(user, 'study_zone.update') && (data?.status !== 'published' || canPublish)
   const setDraft = (next: ManagedStudyExerciseRecord) => setEditedDraft(next)
 
   const saveMutation = useMutation({
     mutationFn: (overrideStatus?: LearningContentStatus) => {
       if (!draft) throw new Error('Chưa tải dữ liệu bài tập.')
-      const effectiveStatus: LearningContentStatus = canPublish
-        ? (overrideStatus ?? draft.status)
-        : 'draft'
       return learningApi.saveSzExercise({
         ...draft,
-        status: effectiveStatus,
+        status: overrideStatus ?? draft.status,
       })
     },
     onSuccess: (saved) => {
       setEditedDraft(saved)
-      void queryClient.invalidateQueries({ queryKey: ['staff', 'sz', 'exercises'] })
-      void queryClient.invalidateQueries({ queryKey: ['staff', 'sz', 'exercise', exerciseId] })
+      void queryClient.invalidateQueries({ queryKey: ['staff', 'sz'] })
       notify({
         tone: 'success',
         title: `Đã lưu bài luyện tập (${STATUS_META[saved.status].label})`,
@@ -118,8 +115,8 @@ export function StudyZoneExerciseEditorPage() {
     },
   })
 
-  if (isLoading || !draft) return <LoadingBlock label="Đang tải trình biên tập câu hỏi..." />
-  if (error) {
+  if (isLoading) return <LoadingBlock label="Đang tải trình biên tập câu hỏi..." />
+  if (error || !draft) {
     return (
       <ErrorBlock
         message="Không tìm thấy bài luyện tập cần biên tập."
@@ -280,20 +277,20 @@ export function StudyZoneExerciseEditorPage() {
               <span>Xem thử giao diện Học viên</span>
             </Button>
 
-            <ActionGuard permission="study_zone.update">
+            {canUpdate && (
               <Button
                 variant="secondary"
                 loading={saveMutation.isPending}
-                onClick={() => saveMutation.mutate(canPublish ? draft.status : 'draft')}
+                onClick={() => saveMutation.mutate(draft.status)}
               >
                 <Save className="h-4 w-4" />
-                <span>{canPublish ? 'Lưu cấu hình & câu hỏi' : 'Lưu bản nháp'}</span>
+                <span>Lưu cấu hình & câu hỏi</span>
               </Button>
-            </ActionGuard>
+            )}
 
             <ActionGuard permission="study_zone.publish">
               <Button
-                disabled={validationErrors.length > 0}
+                disabled={!canUpdate || validationErrors.length > 0}
                 loading={saveMutation.isPending}
                 onClick={() => saveMutation.mutate('published')}
               >
@@ -341,7 +338,7 @@ export function StudyZoneExerciseEditorPage() {
           <SelectField
             label="Trạng thái phát hành"
             disabled={!canUpdate || !canPublish}
-            value={canPublish ? draft.status : 'draft'}
+            value={draft.status}
             onChange={(e) =>
               setDraft({ ...draft, status: e.target.value as LearningContentStatus })
             }
@@ -426,12 +423,12 @@ export function StudyZoneExerciseEditorPage() {
           <h2 className="min-w-0 text-base font-extrabold text-[#243B53]">
             Danh sách câu hỏi ({draft.questions.length})
           </h2>
-          <ActionGuard permission="study_zone.update">
+          {canUpdate && (
             <Button size="sm" onClick={addQuestion}>
               <Plus className="h-4 w-4" />
               <span>Thêm câu hỏi</span>
             </Button>
-          </ActionGuard>
+          )}
         </div>
 
         {draft.questions.length === 0 ? (
@@ -456,7 +453,7 @@ export function StudyZoneExerciseEditorPage() {
             >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF4F8] pb-3">
                 <Badge tone="info">Câu hỏi #{idx + 1}</Badge>
-                <ActionGuard permission="study_zone.update">
+                {canUpdate && (
                   <div className="flex items-center gap-1.5">
                     <Button
                       size="sm"
@@ -490,7 +487,7 @@ export function StudyZoneExerciseEditorPage() {
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
-                </ActionGuard>
+                )}
               </div>
 
               <div className="space-y-4">
@@ -513,6 +510,7 @@ export function StudyZoneExerciseEditorPage() {
                   <MediaUploadBox
                     label="Âm thanh câu hỏi (Tùy chọn / Bắt buộc với Listening)"
                     kind="audio"
+                    urlOnly={!USE_STAFF_MOCK_API}
                     disabled={!canUpdate}
                     value={
                       q.audioUrl
@@ -523,7 +521,7 @@ export function StudyZoneExerciseEditorPage() {
                             mimeType: 'audio/wav',
                             durationSec: q.audioDurationSeconds,
                             url: q.audioUrl,
-                            status: 'temporary',
+                            status: q.audioUrl.startsWith('blob:') ? 'temporary' : 'ready',
                           }
                         : null
                     }
@@ -554,6 +552,7 @@ export function StudyZoneExerciseEditorPage() {
                   <MediaUploadBox
                     label="Hình minh họa câu hỏi (Tùy chọn)"
                     kind="image"
+                    urlOnly={!USE_STAFF_MOCK_API}
                     disabled={!canUpdate}
                     value={
                       q.imageUrl
@@ -592,7 +591,7 @@ export function StudyZoneExerciseEditorPage() {
                     <span className="text-xs font-extrabold uppercase text-[#243B53]">
                       Các lựa chọn đáp án ({q.options.length} lựa chọn – Hỗ trợ 2, 3 hoặc 4 đáp án)
                     </span>
-                    <ActionGuard permission="study_zone.update">
+                    {canUpdate && (
                       <div className="flex items-center gap-1.5">
                         {q.options.length < 4 && (
                           <Button
@@ -657,7 +656,7 @@ export function StudyZoneExerciseEditorPage() {
                           </Button>
                         )}
                       </div>
-                    </ActionGuard>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

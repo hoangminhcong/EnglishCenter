@@ -20,6 +20,7 @@ import ExitExamConfirmModal from '@/features/test-online/components/ExitExamConf
 import {
   STUDY_CATEGORY_PATHS,
   type ExerciseAttemptResult,
+  type StudyExercise,
 } from '@/features/study-zone/types'
 
 /**
@@ -28,9 +29,15 @@ import {
  */
 export default function StudyExercisePage() {
   const { exerciseId = '' } = useParams()
+  return <StudyAttempt key={exerciseId} exerciseId={exerciseId} />
+}
+
+function StudyAttempt({ exerciseId }: { exerciseId: string }) {
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { data: exercise, loading, error, retry } = useStudyExercise(exerciseId)
+  const { data, loading, error, retry } = useStudyExercise(exerciseId)
+  const [attemptExercise, setAttemptExercise] = useState<StudyExercise | null>(null)
+  const exercise = attemptExercise ?? data
 
   usePageTitle(exercise ? `${exercise.title} – ${exercise.subtitle}` : 'Làm bài tập Study Zone')
 
@@ -80,7 +87,7 @@ export default function StudyExercisePage() {
     return () => window.clearInterval(interval)
   }, [exercise, isSubmitted])
 
-  if (loading) {
+  if (loading && !attemptExercise) {
     return (
       <div className="ec-font min-h-screen bg-[#F5FAFE] pb-16">
         <div className="mx-auto max-w-6xl px-4 pt-12 sm:px-6">
@@ -90,7 +97,7 @@ export default function StudyExercisePage() {
     )
   }
 
-  if (error) {
+  if (error && !attemptExercise) {
     return (
       <div className="ec-font min-h-screen bg-[#F5FAFE] pb-16">
         <div className="mx-auto max-w-6xl px-4 pt-12 sm:px-6">
@@ -131,15 +138,18 @@ export default function StudyExercisePage() {
 
   const handleSelectOption = (optionId: string) => {
     if (isSubmitted) return
+    setAttemptExercise(exercise)
     setAnswers((prev) => ({ ...prev, [currentQuestion.id]: optionId }))
   }
 
   const handleConfirmSubmit = async () => {
+    setAttemptExercise(exercise)
     setSubmitting(true)
     setSubmitError(null)
     try {
       const result = await studyZoneApi.submitExercise({
         exerciseId: exercise.id,
+        revision: exercise.revision,
         answers,
         durationSeconds: Math.max(1, elapsedSeconds),
       })
@@ -157,6 +167,8 @@ export default function StudyExercisePage() {
   }
 
   const handleStartNewAttempt = () => {
+    setAttemptExercise(null)
+    retry()
     setActiveResult(null)
     setAnswers({})
     setCurrentIndex(0)

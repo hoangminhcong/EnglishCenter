@@ -85,6 +85,7 @@ export interface QuestionAnswerKey {
 
 export interface StudyExercise {
   id: string
+  revision?: string
   topicSlug: string
   category: StudyZoneCategory
   title: string // VD: "TEST 1", "TEST 2"
@@ -114,6 +115,7 @@ export interface StudySubTopicItem {
 
 export interface SubmitExercisePayload {
   exerciseId: string
+  revision?: string
   answers: Record<string, string> // questionId -> selectedOptionId
   durationSeconds: number
 }

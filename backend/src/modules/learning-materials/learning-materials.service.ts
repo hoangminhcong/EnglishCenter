@@ -2,25 +2,18 @@ import { pool, inTransaction, type DbClient } from '../../config/db.ts';
 import { AppError } from '../../shared/errors/app-error.ts';
 import { requireAcademicAccess } from '../../shared/types/academic-access.ts';
 import { checkBodyId, type SalesAccess } from '../../shared/types/sales-access.ts';
+import { isPermanentMediaUrl } from '../../shared/utils/media-url.ts';
 import type { Material } from './learning-materials.schema.ts';
 import * as repo from './learning-materials.repository.ts';
 
 export const { list } = repo;
 
-function permanentUrl(value: string) {
-  if (!value || /[\\\s\p{Cc}]/u.test(value)) return false;
-  if (value.startsWith('/')) return value.length > 1 && !value.startsWith('//');
-  if (!/^https?:\/\/[^/]/i.test(value) || !URL.canParse(value)) return false;
-  const parsed = new URL(value);
-  return Boolean(parsed.hostname) && !parsed.username && !parsed.password;
-}
-
 function mediaForSave(input: Material) {
   const file = input.media;
-  if (input.status === 'published' && (!file || file.status !== 'ready' || !permanentUrl(file.url))) {
+  if (input.status === 'published' && (!file || file.status !== 'ready' || !isPermanentMediaUrl(file.url))) {
     throw AppError.badRequest('Cần gắn liên kết tệp cố định, sẵn sàng trước khi xuất bản học liệu.');
   }
-  if (!file || permanentUrl(file.url)) return file;
+  if (!file || isPermanentMediaUrl(file.url)) return file;
   if (file.status !== 'ready' && (!file.url || file.url.startsWith('blob:'))) return { ...file, url: '' };
   throw AppError.badRequest('Liên kết tệp phải dùng HTTP, HTTPS hoặc đường dẫn nội bộ.');
 }

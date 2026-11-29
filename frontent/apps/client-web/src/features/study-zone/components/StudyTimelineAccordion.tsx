@@ -50,6 +50,8 @@ export default function StudyTimelineAccordion({
         const isOpen = Boolean(openTopicIds[topic.id])
         const isLast = index === topics.length - 1
         const subTopics = topic.subTopics ?? []
+        const groupedIds = new Set(subTopics.flatMap((sub) => sub.exercises.map((exercise) => exercise.id)))
+        const directExercises = topic.exercises.filter((exercise) => !groupedIds.has(exercise.id))
 
         return (
           <div
@@ -88,7 +90,7 @@ export default function StudyTimelineAccordion({
 
             {isOpen && (
               <div className="mt-4 pl-10 sm:pl-13">
-                {subTopics.length > 0 ? (
+                {subTopics.length > 0 && (
                   <div className="flex flex-col gap-3">
                     {subTopics.map((sub) => {
                       const isSubOpen = Boolean(openSubTopicIds[sub.id])
@@ -134,13 +136,14 @@ export default function StudyTimelineAccordion({
                       )
                     })}
                   </div>
-                ) : (
+                )}
+                {(directExercises.length > 0 || subTopics.length === 0) && (
                   <div className="rounded-md border border-[#E2E8F0] bg-white p-4">
-                    {topic.exercises.length === 0 ? (
+                    {directExercises.length === 0 ? (
                       <EmptyBlock title="Chưa có bài luyện tập." />
                     ) : (
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                        {topic.exercises.map((exercise) => (
+                        {directExercises.map((exercise) => (
                           <Link
                             key={exercise.id}
                             to={`/study-zone/practice/${exercise.id}`}

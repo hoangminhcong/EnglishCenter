@@ -9,7 +9,7 @@ info:
 
     Phản hồi thành công có {success:true,data,message?}. Client bóc data đúng một lần. Danh sách khai báo array cần trả data là mảng, kể cả khi rỗng. Nhiều bảng lọc và phân trang trong trình duyệt. Endpoint trả bundle phải giữ nguyên các trường tổng hợp. Lệnh 204 có body rỗng.
 
-    x-backend-status phân biệt implemented (đã gắn router), partial (mới hỗ trợ học viên) và planned (cần xây). x-frontend trỏ tới nơi gọi trong repo. Hai GET ghi contract-only được giữ từ đặc tả cũ cho đồng bộ CMS. Mã HTTP và RBAC cho phần planned là hợp đồng đề xuất để triển khai.
+    Các thao tác Study Zone đã được gắn router. x-frontend trỏ tới adapter của từng cổng.
 
     Với nhân sự, áp dụng permission và scope theo phiên, gồm OWN, TEAM, BRANCH hoặc ALL. x-permissions-any liệt kê các quyền có thể mở thao tác. Các điều kiện theo trạng thái được ghi tại description. Xác thực lại dữ liệu tham chiếu, chủ sở hữu, danh tính người thao tác và giờ hệ thống tại server. Khi ID cùng xuất hiện ở URL và body, yêu cầu chúng khớp.
 servers:
@@ -43,7 +43,7 @@ paths:
       operationId: studyZoneGetExerciseById
       description: Chỉ trả nội dung đã xuất bản và các phương án, theo displayOrder. Đáp án và lời giải chỉ xuất
         hiện khi chấm bài.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/study-zone/api/studyZoneApi.ts:74 (getExerciseById)']
       security: []
       responses:
@@ -74,10 +74,13 @@ paths:
       summary: Chấm bài luyện và trả lời giải theo từng câu
       operationId: studyZoneSubmitExercise
       description: So exerciseId trong body với path. Kiểm tra questionId và optionId thuộc bài. Chấm ở server và
-        trả reviews theo questionId, tổng số đúng/sai/bỏ trống, phần trăm và thang 10.
-      x-backend-status: planned
+        trả reviews theo questionId, tổng số đúng/sai/bỏ trống, phần trăm và thang 10. Nếu revision đã cũ, trả 409.
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/study-zone/api/studyZoneApi.ts:96 (submitExercise)']
-      security: []
+      security:
+      - {}
+      - cookieAuth: []
+      - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -96,6 +99,7 @@ paths:
                   data: {$ref: '#/components/schemas/ExerciseAttemptResult'}
                   message: {type: string}
         '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
         '404': {$ref: '#/components/responses/NotFoundError'}
         '409': {$ref: '#/components/responses/ConflictError'}
         '422': {$ref: '#/components/responses/ValidationError'}
@@ -107,7 +111,7 @@ paths:
       operationId: studyZoneGetTopics
       description: Lọc category và isPublished. Trả cả subTopics/exercises theo cấu trúc StudyTopic và thứ tự hiển
         thị. Giao diện lấy chi tiết bài trực tiếp theo exerciseId.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/study-zone/api/studyZoneApi.ts:55 (getTopics)']
       security: []
       parameters:
@@ -139,7 +143,7 @@ paths:
       tags: [StaffLearning]
       summary: Tra danh mục kỹ năng Study Zone
       operationId: staffLearningListSzCategories
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:602 (listSzCategories)']
       security:
       - cookieAuth: []
@@ -172,7 +176,8 @@ paths:
       tags: [StaffLearning]
       summary: Sửa tên hiển thị và mô tả danh mục
       operationId: staffLearningUpdateSzCategoryMeta
-      x-backend-status: planned
+      description: Cấu hình dùng chung toàn trung tâm, yêu cầu phạm vi ALL.
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:622 (updateSzCategoryMeta)']
       security:
       - cookieAuth: []
@@ -209,7 +214,7 @@ paths:
       tags: [StaffLearning]
       summary: Liệt kê bài luyện cho người biên tập
       operationId: staffLearningListSzExercises
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:701 (listSzExercises)']
       security:
       - cookieAuth: []
@@ -237,8 +242,8 @@ paths:
       summary: Tạo bài luyện cùng bộ câu hỏi và đáp án
       operationId: staffLearningSaveSzExerciseCreate
       description: Mỗi câu có phương án, đáp án đúng thuộc danh sách phương án. Lưu answerKeys ở vùng biên tập/chấm.
-        Kiểm tra quyền study_zone.publish khi công bố.
-      x-backend-status: planned
+        Cần quyền study_zone.publish khi thay đổi trạng thái hoặc sửa nội dung đang công bố.
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:766 (saveSzExercise)']
       security:
       - cookieAuth: []
@@ -278,7 +283,7 @@ paths:
       tags: [StaffLearning]
       summary: Mở bài luyện trong trình biên tập
       operationId: staffLearningGetSzExerciseById
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:711 (getSzExerciseById)']
       security:
       - cookieAuth: []
@@ -305,8 +310,8 @@ paths:
       summary: Cập nhật bài luyện cùng bộ câu hỏi và đáp án
       operationId: staffLearningSaveSzExerciseUpdate
       description: Mỗi câu có phương án, đáp án đúng thuộc danh sách phương án. Lưu answerKeys ở vùng biên tập/chấm.
-        Kiểm tra quyền study_zone.publish khi công bố.
-      x-backend-status: planned
+        Cần quyền study_zone.publish khi thay đổi trạng thái hoặc sửa nội dung đang công bố.
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:761 (saveSzExercise)']
       security:
       - cookieAuth: []
@@ -341,7 +346,7 @@ paths:
       tags: [StaffLearning]
       summary: Liệt kê chủ đề luyện tập
       operationId: staffLearningListSzTopics
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:636 (listSzTopics)']
       security:
       - cookieAuth: []
@@ -368,8 +373,8 @@ paths:
       tags: [StaffLearning]
       summary: Tạo chủ đề luyện tập
       operationId: staffLearningUpsertSzTopicCreate
-      description: Khi thay đổi trạng thái xuất bản, kiểm tra thêm quyền study_zone.publish.
-      x-backend-status: planned
+      description: Khi sửa chủ đề đang công bố hoặc thay đổi trạng thái xuất bản, kiểm tra thêm quyền study_zone.publish.
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:667 (upsertSzTopic)']
       security:
       - cookieAuth: []
@@ -410,7 +415,7 @@ paths:
       summary: Cập nhật chủ đề luyện tập
       operationId: staffLearningUpsertSzTopicUpdate
       description: Khi thay đổi trạng thái xuất bản, kiểm tra thêm quyền study_zone.publish.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/learningApi.ts:662 (upsertSzTopic)']
       security:
       - cookieAuth: []
@@ -838,6 +843,7 @@ components:
       required: [id, topicSlug, category, title, subtitle, description, level, instructions, questions, displayOrder]
       properties:
         id: {type: string}
+        revision: {type: string, description: Phiên bản đề tại thời điểm tải.}
         topicSlug: {type: string}
         category: {$ref: '#/components/schemas/StudyZoneCategory'}
         title: {type: string}
@@ -936,6 +942,7 @@ components:
       required: [exerciseId, answers, durationSeconds]
       properties:
         exerciseId: {type: string}
+        revision: {type: string, description: Phiên bản mà người học đã làm.}
         answers:
           type: object
           additionalProperties: {type: string}
