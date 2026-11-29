@@ -53,7 +53,7 @@ paths:
       description: Tài khoản mới vẫn nhận 200 cùng hồ sơ của mình, hasEnrollment=false, classInfo=null và các danh
         sách rỗng. Có ghi danh thì ghép dữ liệu buổi học, bài được giao, điểm danh, điểm đã xác nhận và đơn của
         chính học viên.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/client-web/src/features/student-portal/repositories/studentPortal.repository.ts:219
           (getPortalDataset)']
       security:
@@ -81,7 +81,7 @@ paths:
       summary: Xem tổng quan quản trị theo kỳ
       operationId: reportingGetOverview
       description: Chỉ trả chỉ số người dùng được phép xem. period do frontend gửi là 3m hoặc 6m.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/dashboard/api/dashboardApi.ts:23 (getOverview)']
       security:
       - cookieAuth: []
@@ -116,7 +116,7 @@ paths:
       tags: [Reporting]
       summary: Tổng hợp báo cáo theo cơ sở và kỳ
       operationId: reportingGetSummary
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/reports/api/reportsApi.ts:40 (getSummary)']
       security:
       - cookieAuth: []

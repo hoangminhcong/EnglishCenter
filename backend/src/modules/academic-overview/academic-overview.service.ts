@@ -5,6 +5,7 @@ import * as academic from '../academic/academic.service.ts';
 import * as requests from '../academic-requests/academic-requests.service.ts';
 import * as students from '../academic-students/academic-students.service.ts';
 import { studentGrades } from '../teaching-grades/teaching-grades.service.ts';
+import { enrollmentRows } from '../enrollments/enrollments.service.ts';
 import * as teaching from '../teaching-requests/teaching-requests.service.ts';
 import * as repo from './academic-overview.repository.ts';
 
@@ -12,14 +13,14 @@ const classAccess = (a: SalesAccess): classes.Access => ({ userId: a.userId, dep
 export async function detail(id: string, access: SalesAccess, db: DbClient = pool) {
   const classInfo = await classes.academicOffering(id, classAccess(access), db);
   const [roster, transferHistory, teachingRequests] = await Promise.all([
-    repo.enrollmentRows(id, null, db), repo.transfers([id], undefined, null, db), teaching.list(access, id, db)
+    enrollmentRows(id, null, db), repo.transfers([id], undefined, null, db), teaching.list(access, id, db)
   ]);
   return { classInfo, roster, transferHistory, teachingRequests };
 }
 export async function studentDetail(id: string, access: SalesAccess, db: DbClient = pool) {
   const student = await students.student(id, access, false, db);
   const [records, transferHistory, academicRequests, gradesReadOnly] = await Promise.all([
-    repo.enrollmentRows(null, id, db), repo.transfers([], undefined, id, db), requests.forStudent(id, access, db), studentGrades(id, db)
+    enrollmentRows(null, id, db), repo.transfers([], undefined, id, db), requests.forStudent(id, access, db), studentGrades(id, db)
   ]);
   return { student, enrollments: records.map(r => r.enrollment), transferHistory, academicRequests, gradesReadOnly };
 }

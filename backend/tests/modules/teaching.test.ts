@@ -78,6 +78,21 @@ test('teaching across the staff and student portals', { skip: !enabled && 'Set T
   }
   const instructor = await staff('tutor11a', 'TEACHER'), outsider = await staff('tutor11b', 'TEACHER'), admin = await staff('academic11', 'ACADEMIC');
   const alice = await learner('alice11', '0987666611'), bob = await learner('bobby11', '0987666612');
+  const portalPath = '/students/me/portal-overview';
+  const portal = (token: string, suffix = '') => api(portalPath + suffix, token, undefined, true);
+  await t.test('portal returns the account profile before enrollment and rejects staff sessions', async () => {
+    expect(await api(portalPath), 401);
+    expect(await portal(instructor.token), 403);
+    const overview = expect(await portal(alice.token, '?studentId=' + bob.id));
+    assert.equal(overview.student.id, alice.id);
+    assert.equal(overview.hasEnrollment, false);
+    assert.equal(overview.classInfo, null);
+    for (const key of ['enrollments', 'lessons', 'assignments', 'attendance', 'assessmentGrades', 'supportRequests', 'generalResources']) {
+      assert.deepEqual(overview[key], []);
+    }
+    assert.equal(overview.examResults.midTerm, null);
+    assert.match(overview.referenceToday, /^\d{4}-\d{2}-\d{2}$/);
+  });
   await pool.query("INSERT INTO course_catalogs(id,code,slug,name,target_score_label,status) VALUES($1,'TC11','test11','TOEIC','650','ACTIVE')", [course]);
   async function offering(code: string, teacher: string | null) {
     return (await pool.query(`INSERT INTO classes(class_code,class_name,course_id,branch_id,teacher_id,start_date,study_days,start_time,end_time,status)
@@ -246,5 +261,39 @@ test('teaching across the staff and student portals', { skip: !enabled && 'Set T
     } finally {
       await seedRolePermissions(pool);
     }
+  });
+  await t.test('student overview joins teaching, published materials and requests for the authenticated student', async () => {
+    await pool.query(`INSERT INTO learning_materials(code,slug,title,file_type,file_url,access_scope,class_id,status)
+      VALUES('PORTAL-YES','portal-yes','Class PDF','PDF','/materials/class.pdf','BY_CLASS',$1,'PUBLISHED'),
+      ('PORTAL-OTHER','portal-other','Other class','PDF','/materials/other.pdf','BY_CLASS',$2,'PUBLISHED'),
+      ('PORTAL-DRAFT','portal-draft','Draft','PDF','/materials/draft.pdf','BY_CLASS',$1,'DRAFT')`, [mine, foreign]);
+    const request = expect(await api('/support-requests', alice.token, { type: 'hold', reason: 'Việc gia đình',
+      content: 'Xin bảo lưu một tháng', contact: '0987666611' }, true), 201);
+    const overview = expect(await portal(alice.token));
+    assert.equal(overview.classInfo.id, mine);
+    assert.equal(overview.classInfo.totalSessions, overview.lessons.length);
+    assert.equal(overview.enrollments[0].studentId, alice.id);
+    const lesson = overview.lessons.find((row: any) => row.id === day);
+    assert.equal(lesson.weekIndex, 0);
+    assert.equal(lesson.lcContent, 'Listening');
+    assert.equal(lesson.resources[0].url, 'https://example.test/unit');
+    assert.deepEqual(overview.generalResources.map((row: any) => row.title), ['Class PDF']);
+    assert.equal(overview.attendance.find((row: any) => row.lessonId === day).status, 'absent');
+    assert.equal(overview.attendance.find((row: any) => row.lessonId === tomorrow).status, 'none');
+    assert.equal(overview.assignments.find((row: any) => row.code === 'HW-11').submission.teacherFeedback, 'Tốt');
+    const demo = overview.assignments.find((row: any) => row.code === 'DEMO11');
+    assert.equal(demo.submission.demoScores.total, 660);
+    assert.equal(demo.submission.isConfirmedByTeacher, true);
+    assert.equal(demo.isOverdue, false);
+    assert.equal(overview.examResults.midTerm.totalScore, 30);
+    assert.equal(overview.supportRequests[0].id, request.id);
+    assert.equal(overview.supportRequests[0].content, 'Xin bảo lưu một tháng');
+    const other = expect(await portal(bob.token, '?studentId=' + alice.id));
+    assert.equal(other.student.id, bob.id);
+    assert.equal(other.attendance.find((row: any) => row.lessonId === day).status, 'none');
+    assert.ok(other.assignments.every((row: any) => row.code !== 'DEMO11' && row.submission.studentId === bob.id));
+    assert.deepEqual(other.assessmentGrades, []);
+    assert.deepEqual(other.supportRequests, []);
+    assert.equal(other.examResults.midTerm, null);
   });
 });

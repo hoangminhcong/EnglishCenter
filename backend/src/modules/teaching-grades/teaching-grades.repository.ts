@@ -2,6 +2,7 @@ import { pool, type DbClient } from '../../config/db.ts';
 import type { GradeInput } from './teaching-grades.schema.ts';
 
 export type Grade = { id: string; classId: string; studentId: string; category: GradeInput['category'];
+  examDate: string; partBreakdown?: GradeInput['partBreakdown'];
   totalScore: number | null; maxTotalScore: number; listeningScore: number | null; readingScore: number | null };
 const gradeData = `jsonb_strip_nulls(to_jsonb(g)) || jsonb_build_object('totalScore',g."totalScore",
   'listeningScore',g."listeningScore",'readingScore',g."readingScore")`;

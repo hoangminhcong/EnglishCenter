@@ -202,6 +202,14 @@ test('Student Auth E2E flow: register -> duplicate conflict -> login -> me -> po
     assert.equal(meBody.data.user.id, createdUserId);
     assert.equal(meBody.data.accountType, 'STUDENT');
 
+    const portalUrl = `${baseUrl}/students/me/portal-overview`;
+    const overview = await fetch(portalUrl, { headers: { Cookie: cookiePair } });
+    assert.equal(overview.status, 200);
+    const { data: portal } = await overview.json();
+    assert.equal(portal.student.fullName, 'Học Viên Kiểm Thử');
+    assert.equal(portal.hasEnrollment, false);
+    assert.equal(portal.classInfo, null);
+
     const bearerMeRes = await fetch(`${baseUrl}/auth/me`, {
       headers: { Authorization: `Bearer ${loginBody.data.accessToken}` },
     });
@@ -244,6 +252,7 @@ test('Student Auth E2E flow: register -> duplicate conflict -> login -> me -> po
       headers: { Cookie: cookiePair },
     });
     assert.equal(afterLogoutMe.status, 401);
+    assert.equal((await fetch(portalUrl, { headers: { Cookie: cookiePair } })).status, 401);
 
     // 8. Locked student cannot login (403 FORBIDDEN)
     await pool.query("UPDATE user_accounts SET status = 'LOCKED' WHERE id = $1", [createdUserId]);

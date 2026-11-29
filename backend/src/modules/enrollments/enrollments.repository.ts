@@ -2,6 +2,21 @@ import { pool, type DbClient } from '../../config/db.ts';
 import type { SalesOwner } from '../../shared/types/sales-access.ts';
 
 const live = "is_active AND deleted_at IS NULL AND status IN ('ACTIVE','HOLD')";
+type EnrollmentRecord = { id: string; classId: string; status: string };
+export async function enrollmentRows(classId: string | null, studentId: string | null, db: DbClient = pool) {
+  return (await db.query<{ student: unknown; enrollment: EnrollmentRecord }>(`SELECT s.data AS student,jsonb_strip_nulls(jsonb_build_object('id',e.id,'enrollmentCode',e.enrollment_code,
+    'studentId',e.student_id,'courseId',k.id,'courseName',k.name,'classId',c.id,'classCode',c.class_code,
+    'branchId',b.code,'branchName',b.name,'status',lower(e.status),'agreedTuitionVnd',e.agreed_tuition_vnd,
+    'listedTuitionSnapshotVnd',e.listed_tuition_snapshot_vnd,'discountSnapshotVnd',e.discount_snapshot_vnd,
+    'tuitionPolicyIdSnapshot',e.tuition_policy_id_snapshot,'tuitionPolicyCodeSnapshot',e.tuition_policy_code_snapshot,
+    'billingExemptionReason',lower(e.billing_exemption_reason),'sourceRegistrationCode',r.registration_code,
+    'enrolledAt',e.enrolled_at,'endedAt',e.ended_at,'note',e.note)) AS enrollment
+    FROM enrollments e JOIN academic_student_records s ON s.id=e.student_id JOIN course_catalogs k ON k.id=e.course_id
+    JOIN classes c ON c.id=e.class_id JOIN branches b ON b.id=e.branch_id LEFT JOIN course_registrations r ON r.id=e.source_registration_id
+    WHERE e.is_active AND e.deleted_at IS NULL AND ((e.class_id=$1 AND e.status<>'TRANSFERRED') OR e.student_id=$2)
+    ORDER BY s.data->>'fullName',e.enrolled_at DESC,e.id`, [classId,studentId])).rows;
+}
+
 type Class = SalesOwner & {
   id: string; course_id: string; branch_id: string; class_code: string; status: string; seats: number; max_students: number;
   price: string; course_name: string; branch_name: string; branch_code: string;

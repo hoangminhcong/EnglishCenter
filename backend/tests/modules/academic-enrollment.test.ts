@@ -30,10 +30,10 @@ after(async () => {
   if (server?.listening) await new Promise<void>(done => server.close(() => done()));
   try { if (enabled) await pool.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE'); } finally { await pool.end(); }
 });
-async function api(path: string, method = 'GET', body?: object, token?: string) {
+async function api(path: string, method = 'GET', body?: object, token?: string, origin = 'http://localhost:5174') {
   const res = await fetch(base + path, {
 method, headers: {
-      'Content-Type': 'application/json', Origin: 'http://localhost:5174', ...(token ? { Authorization: 'Bearer ' + token } : {})
+      'Content-Type': 'application/json', Origin: origin, ...(token ? { Authorization: 'Bearer ' + token } : {})
     }, ...(body ? { body: JSON.stringify(body) } : {})
 });
   const raw = await res.text();
@@ -235,6 +235,14 @@ targetKey: reg, studentOrLeadName: 'Sai tên', phone: '000',
     assert.equal(placed.data.studentId, profile);
     assert.equal(placed.data.agreedTuitionVnd, 7000000);
     assert.equal(placed.data.discountSnapshotVnd, 0);
+    const login = await api('/auth/login', 'POST', { identifier: 'portal08', password }, undefined, 'http://localhost:5173');
+    assert.equal(login.status, 200, JSON.stringify(login.error));
+    const overview = await api('/students/me/portal-overview', 'GET', undefined, login.data.accessToken);
+    assert.equal(overview.status, 200, JSON.stringify(overview.error));
+    assert.equal(overview.data.hasEnrollment, true);
+    assert.equal(overview.data.classInfo.id, dest);
+    assert.equal(overview.data.enrollments[0].sourceRegistrationCode, code);
+    assert.equal(overview.data.enrollments[0].agreedTuitionVnd, 7000000);
     assert.equal((await confirm(id, dest)).status, 409);
     assert.equal((await pool.query('SELECT user_id FROM student_profiles WHERE phone=$1', [phone])).rows.length, 1);
   });

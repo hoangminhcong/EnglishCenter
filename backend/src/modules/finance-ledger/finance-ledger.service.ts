@@ -1,17 +1,11 @@
-import { inTransaction, pool, type DbClient } from '../../config/db.ts';
+import { inReadSnapshot as snapshot, pool, type DbClient } from '../../config/db.ts';
 import { AppError } from '../../shared/errors/app-error.ts';
 import type { SalesAccess } from '../../shared/types/sales-access.ts';
 import * as repo from './finance-ledger.repository.ts';
 
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const vnDate = (date: string | Date = new Date()) => calendar.format(new Date(date));
-export async function snapshot<T>(read: (tx: DbClient) => Promise<T>, db: DbClient = pool) {
-  if ('release' in db) return read(db);
-  return inTransaction(async tx => {
-    await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
-    return read(tx);
-  }, db);
-}
+export { snapshot };
 function enriched(bill: repo.BillRecord, today: string) {
   const derivedStatus = bill.isCancelled ? 'Cancelled' : bill.remainingVnd === 0 ? 'Paid' :
     bill.dueDate < today ? 'Overdue' : bill.paidConfirmedVnd > 0 ? 'PartiallyPaid' : 'Unpaid';

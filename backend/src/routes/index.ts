@@ -21,6 +21,8 @@ import { teachingRequestsRouter } from '../modules/teaching-requests/teaching-re
 import { teacherRouter, studentSubmissionsRouter } from '../modules/teaching-overview/teaching-overview.route.ts';
 import { accountingRouter, studentTuitionRouter } from '../modules/accounting/accounting.route.ts';
 import { staffAccountsRouter } from '../modules/staff-accounts/staff-accounts.route.ts';
+import { studentPortalRouter } from '../modules/student-portal/student-portal.route.ts';
+import { reportingRouter } from '../modules/reporting/reporting.route.ts';
 
 export const router = Router();
 
@@ -47,5 +49,7 @@ router.use('/staff/teacher', teacherRouter);
 router.use(studentSubmissionsRouter);
 router.use('/staff/academic', academicRouter);
 router.use(studentTuitionRouter);
+router.use(studentPortalRouter);
 router.use('/staff/accounting', accountingRouter);
+router.use(reportingRouter);
 router.use('/staff', staffAccountsRouter);

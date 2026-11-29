@@ -53,6 +53,14 @@ export async function inTransaction<T>(
   }
 }
 
+export function inReadSnapshot<T>(read: (db: DbClient) => Promise<T>, db: DbClient = pool) {
+  if ('release' in db) return read(db);
+  return inTransaction(async tx => {
+    await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+    return read(tx);
+  }, db);
+}
+
 export function requireDatabaseUrl(): string {
   if (!databaseUrl) {
     throw new Error('DATABASE_URL is not configured in environment');

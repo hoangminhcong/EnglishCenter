@@ -8,6 +8,7 @@ import type { Enroll, Transfer } from './enrollments.schema.ts';
 import * as repo from './enrollments.repository.ts';
 
 export { enrollBody, transferBody, type Enroll, type Transfer } from './enrollments.schema.ts';
+export const { enrollmentRows } = repo;
 
 type Context = { kind: 'direct' } | { kind: 'waiting'; course: string } | { kind: 'resume'; enrollmentId: string } |
 { kind: 'registration'; course: string; price: repo.Snapshot } | { kind: 'transfer'; from: string; reason: string };
