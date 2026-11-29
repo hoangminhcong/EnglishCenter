@@ -32,9 +32,16 @@ export async function getScoringTable(id: string, db: DbClient = pool) {
   return rows[0];
 }
 
+export async function getAuthoringScale(code?: string, db: DbClient = pool) {
+  const { rows } = await db.query<{ id: string; code: string }>(`SELECT id,version_code AS code FROM score_scale_versions
+    WHERE status='ACTIVE' AND skill_category='LISTENING_READING' AND ($1::text IS NULL OR version_code=$1)
+    ORDER BY version_code LIMIT 1 FOR SHARE`, [code]);
+  return rows[0];
+}
+
 export async function getActiveConversion(scaleVersionId: string, db: DbClient = pool) {
   const { rows } = await db.query<{ id: string }>(
-    `SELECT id FROM toeic_conversion_versions WHERE scale_version_id::text = $1 AND status = 'ACTIVE'`,
+    `SELECT id FROM toeic_conversion_versions WHERE scale_version_id::text = $1 AND status = 'ACTIVE' FOR SHARE`,
     [scaleVersionId]);
   return rows[0]?.id;
 }

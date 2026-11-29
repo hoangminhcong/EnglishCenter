@@ -59,6 +59,7 @@ export interface AuthoringAnswerKey {
 }
 
 export interface TestVersionSnapshot {
+  versionId?: string
   versionNumber: number
   versionCode: string
   publishedAt: string

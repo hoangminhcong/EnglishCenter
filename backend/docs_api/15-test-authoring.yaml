@@ -9,7 +9,7 @@ info:
 
     Phản hồi thành công có {success:true,data,message?}. Client bóc data đúng một lần. Danh sách khai báo array cần trả data là mảng, kể cả khi rỗng. Nhiều bảng lọc và phân trang trong trình duyệt. Endpoint trả bundle phải giữ nguyên các trường tổng hợp. Lệnh 204 có body rỗng.
 
-    x-backend-status phân biệt implemented (đã gắn router), partial (mới hỗ trợ học viên) và planned (cần xây). x-frontend trỏ tới nơi gọi trong repo. Hai GET ghi contract-only được giữ từ đặc tả cũ cho đồng bộ CMS. Mã HTTP và RBAC cho phần planned là hợp đồng đề xuất để triển khai.
+    Chín thao tác biên soạn đề đã được gắn router. x-frontend trỏ tới adapter của cổng nhân viên.
 
     Với nhân sự, áp dụng permission và scope theo phiên, gồm OWN, TEAM, BRANCH hoặc ALL. x-permissions-any liệt kê các quyền có thể mở thao tác. Các điều kiện theo trạng thái được ghi tại description. Xác thực lại dữ liệu tham chiếu, chủ sở hữu, danh tính người thao tác và giờ hệ thống tại server. Khi ID cùng xuất hiện ở URL và body, yêu cầu chúng khớp.
 servers:
@@ -36,7 +36,7 @@ paths:
       tags: [StaffLearning]
       summary: Liệt kê đề và phiên bản trong kho nội bộ
       operationId: staffLearningListTests
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1135 (listTests)']
       security:
       - cookieAuth: []
@@ -63,7 +63,7 @@ paths:
       tags: [StaffLearning]
       summary: Khởi tạo đề nháp
       operationId: staffLearningCreateDraftTest
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1178 (createDraftTest)']
       security:
       - cookieAuth: []
@@ -103,7 +103,7 @@ paths:
       tags: [StaffLearning]
       summary: Mở đề trong trình biên soạn
       operationId: staffLearningStaffTestById
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1143 (getTestById)']
       security:
       - cookieAuth: []
@@ -132,7 +132,7 @@ paths:
       description: Adapter gửi toàn bộ bản ghi biên tập. Server tự quản lý lịch sử, người sửa, số lượt và phiên
         bản đang công khai. Khi cần tách bản sửa, trả saved và forkedNewVersion để UI cập nhật. Phân biệt lưu bản
         nháp với xuất bản. Quyền tests.publish kiểm soát thay đổi bản đang phục vụ thí sinh.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1315 (saveTestAuthoring)']
       security:
       - cookieAuth: []
@@ -177,7 +177,7 @@ paths:
       tags: [StaffLearning]
       summary: Nhân bản đề thành bản nháp mới
       operationId: staffLearningCloneTest
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1529 (cloneTest)']
       security:
       - cookieAuth: []
@@ -213,7 +213,7 @@ paths:
       operationId: staffLearningPublishTestVersion
       description: Kiểm tra cấu trúc Part/nhóm/câu, media, phương án, đáp án và thang điểm. Chốt ảnh chụp phiên
         bản cùng bộ đáp án. Bảo toàn phiên bản đã dùng trong lượt thi. Lấy người xuất bản từ phiên.
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1419 (publishTestVersion)']
       security:
       - cookieAuth: []
@@ -253,9 +253,9 @@ paths:
       tags: [StaffLearning]
       summary: Đổi trạng thái hiển thị đề
       operationId: staffLearningSetTestStatus
-      description: Thay đổi khả năng hiển thị của đề. Khi chuyển sang published phải áp dụng cùng điều kiện kiểm
-        định như lệnh publish.
-      x-backend-status: planned
+      description: Khi bật lại đề đã phát hành, kiểm định và dùng đúng phiên bản đã chốt cùng bảng quy đổi của nó.
+        Bản sửa đang soạn chỉ lên phiên bản mới qua lệnh publish. Với đề mới, published kiểm định và xuất bản bản nháp đầu tiên.
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1494 (setTestStatus)']
       security:
       - cookieAuth: []
@@ -295,7 +295,7 @@ paths:
       tags: [StaffLearning]
       summary: Tạo bản nháp làm việc từ đề hiện có
       operationId: staffLearningForkWorkingDraftVersion
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1228 (forkWorkingDraftVersion)']
       security:
       - cookieAuth: []
@@ -323,7 +323,7 @@ paths:
       tags: [StaffLearning]
       summary: Bỏ bản nháp làm việc
       operationId: staffLearningDiscardWorkingDraft
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/learning/api/testAuthoringApi.ts:1269 (discardWorkingDraft)']
       security:
       - cookieAuth: []
@@ -606,7 +606,8 @@ components:
       type: object
       required: [actorLabel, changeNote]
       properties:
-        actorLabel: {type: string}
+        actorLabel: {type: string, description: Thông tin hiển thị từ client. Máy chủ lấy người xuất bản từ phiên.}
+        expectedUpdatedAt: {type: string, description: Giá trị updatedAt của bản đã duyệt. Máy chủ trả 409 nếu bản này đã thay đổi.}
         changeNote: {type: string}
     StaffLearningSetTestStatusBody:
       type: object
@@ -623,6 +624,7 @@ components:
       type: object
       required: [versionNumber, versionCode, publishedAt, publishedBy, totalQuestions, scoreScaleVersionCode, changeNote]
       properties:
+        versionId: {type: string, description: ID bất biến dùng để gắn lượt thi với nội dung và bảng quy đổi.}
         versionNumber: {type: number}
         versionCode: {type: string}
         publishedAt: {type: string}

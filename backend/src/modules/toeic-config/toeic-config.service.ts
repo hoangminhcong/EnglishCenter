@@ -4,7 +4,7 @@ import { AppError } from '../../shared/errors/app-error.ts';
 import * as config from './toeic-config.repository.ts';
 import type { ConversionInput, MilestoneInput, ScaleInput } from './toeic-config.schema.ts';
 
-export const { listVersions, listMilestones, lookup, getActiveConversion } = config;
+export const { listVersions, listMilestones, lookup, getActiveConversion, getAuthoringScale } = config;
 
 function handleDuplicateCode(error: unknown): never {
   if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {

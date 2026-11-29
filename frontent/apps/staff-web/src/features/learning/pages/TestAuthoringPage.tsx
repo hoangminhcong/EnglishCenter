@@ -48,6 +48,7 @@ import type {
 import { toeicConfigApi } from '@/features/toeic-config/api/toeicConfigApi'
 import { hasPermission } from '@/services/permissions/permissions.config'
 import { ActionGuard } from '@/app/guards/ActionGuard'
+import { USE_STAFF_MOCK_API } from '@/services/api/apiConfig'
 import { MediaUploadBox } from '@/shared/components/MediaUploadBox'
 import { PageHeader } from '@/shared/components/PageHeader'
 import { ConfirmDialog } from '@/shared/feedback/ConfirmDialog'
@@ -76,8 +77,9 @@ export function TestAuthoringPage() {
   })
 
   const { data: scales = [] } = useQuery({
-    queryKey: ['staff', 'toeic-scales'],
-    queryFn: () => toeicConfigApi.listScales(),
+    queryKey: ['staff', 'toeic-config', 'lookup'],
+    queryFn: () => toeicConfigApi.lookup(),
+    select: (lookup) => lookup.scales,
   })
 
   const [editedDraft, setEditedDraft] = useState<ManagedToeicTestRecord | null>(null)
@@ -93,13 +95,17 @@ export function TestAuthoringPage() {
   const draft =
     editedDraft && editedDraft.id === serverEditable?.id ? editedDraft : serverEditable
   const setDraft = (next: ManagedToeicTestRecord) => setEditedDraft(next)
+  const acceptSaved = (saved: ManagedToeicTestRecord) => {
+    queryClient.setQueryData(['staff', 'learning', 'test', saved.id], saved)
+    setEditedDraft(null)
+  }
 
   const actorLabel = user ? `${user.fullName} (${user.employeeCode})` : 'Quản trị viên'
 
   const forkDraftMutation = useMutation({
     mutationFn: () => testAuthoringApi.forkWorkingDraftVersion(testId),
     onSuccess: (forked) => {
-      setEditedDraft(getAuthoringEditableTest(forked))
+      acceptSaved(forked)
       void queryClient.invalidateQueries({ queryKey: ['staff', 'learning', 'tests'] })
       void queryClient.invalidateQueries({ queryKey: ['staff', 'learning', 'test', testId] })
       notify({
@@ -113,7 +119,7 @@ export function TestAuthoringPage() {
   const discardDraftMutation = useMutation({
     mutationFn: () => testAuthoringApi.discardWorkingDraft(testId),
     onSuccess: (restored) => {
-      setEditedDraft(getAuthoringEditableTest(restored))
+      acceptSaved(restored)
       void queryClient.invalidateQueries({ queryKey: ['staff', 'learning', 'tests'] })
       void queryClient.invalidateQueries({ queryKey: ['staff', 'learning', 'test', testId] })
       notify({
@@ -130,7 +136,7 @@ export function TestAuthoringPage() {
       return testAuthoringApi.saveTestAuthoring(draft)
     },
     onSuccess: ({ saved, forkedNewVersion }) => {
-      setEditedDraft(getAuthoringEditableTest(saved))
+      acceptSaved(saved)
       void queryClient.invalidateQueries({ queryKey: ['staff', 'learning', 'tests'] })
       void queryClient.invalidateQueries({ queryKey: ['staff', 'learning', 'test', testId] })
       notify({
@@ -155,11 +161,16 @@ export function TestAuthoringPage() {
   const publishMutation = useMutation({
     mutationFn: async () => {
       if (!draft) throw new Error('Chưa tải dữ liệu đề thi.')
-      const { saved } = await testAuthoringApi.saveTestAuthoring(draft)
-      return testAuthoringApi.publishTestVersion(saved.id, actorLabel, publishChangeNote)
+      let candidate = draft
+      if (canUpdate && editedDraft?.id === draft.id) {
+        const { saved } = await testAuthoringApi.saveTestAuthoring(draft)
+        candidate = saved
+        acceptSaved(saved)
+      }
+      return testAuthoringApi.publishTestVersion(candidate.id, actorLabel, publishChangeNote, candidate.updatedAt)
     },
     onSuccess: (published) => {
-      setEditedDraft(getAuthoringEditableTest(published))
+      acceptSaved(published)
       setPublishConfirmOpen(false)
       void queryClient.invalidateQueries({ queryKey: ['staff', 'learning', 'tests'] })
       void queryClient.invalidateQueries({ queryKey: ['staff', 'learning', 'test', testId] })
@@ -179,8 +190,8 @@ export function TestAuthoringPage() {
     },
   })
 
-  if (isLoading || !draft) return <LoadingBlock label="Đang mở không gian soạn thảo đề TOEIC..." />
-  if (error) {
+  if (isLoading) return <LoadingBlock label="Đang mở không gian soạn thảo đề TOEIC..." />
+  if (error || !draft) {
     return (
       <ErrorBlock
         message="Không tìm thấy đề thi cần soạn thảo."
@@ -192,7 +203,8 @@ export function TestAuthoringPage() {
   }
 
   const validation = validateTestBeforePublish(draft, allTests)
-  const targetPublishVersion = getTargetPublishVersionNumber(draft)
+  const hasCandidate = Boolean(draft.workingDraft || editedDraft?.id === draft.id || !isImmutableVersionProtected(draft))
+  const targetPublishVersion = hasCandidate ? getTargetPublishVersionNumber(draft) : draft.activeVersionNumber
   const isProtectedTest = isImmutableVersionProtected(draft)
   const selectedPart =
     draft.parts.find((p) => p.partNumber === selectedPartNum) ?? draft.parts[0]!
@@ -204,7 +216,7 @@ export function TestAuthoringPage() {
             value: sc.versionCode,
             label: `${sc.versionCode} – ${sc.name}${sc.status === 'active' ? ' (Đang áp dụng)' : ''}`,
           }))
-        : [{ value: 'ETS-LR-990', label: 'Thang chuẩn TOEIC 10–990' }]
+        : [{ value: '', label: 'Chưa có thang điểm đang áp dụng' }]
     if (
       draft.scoreScaleVersionCode &&
       !opts.some((o) => o.value === draft.scoreScaleVersionCode)
@@ -525,7 +537,7 @@ export function TestAuthoringPage() {
 
             <ActionGuard permission="tests.publish">
               <Button
-                disabled={validation.errors.length > 0 || !canPublish}
+                disabled={validation.errors.length > 0 || !canPublish || (!hasCandidate && draft.status === 'published')}
                 onClick={() => setPublishConfirmOpen(true)}
               >
                 <CheckCircle2 className="h-4 w-4" />
@@ -994,6 +1006,7 @@ export function TestAuthoringPage() {
                       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                         {selectedPart.section === 'listening' && (
                           <MediaUploadBox
+                            urlOnly={!USE_STAFF_MOCK_API}
                             label="Âm thanh dùng chung cho Nhóm (Part 3 / Part 4)"
                             kind="audio"
                             disabled={!canUpdate}
@@ -1006,7 +1019,7 @@ export function TestAuthoringPage() {
                                     mimeType: 'audio/wav',
                                     durationSec: grp.audioDurationSeconds,
                                     url: grp.audioUrl,
-                                    status: 'temporary',
+                                    status: grp.audioUrl.startsWith('blob:') ? 'temporary' : 'ready',
                                   }
                                 : null
                             }
@@ -1035,6 +1048,7 @@ export function TestAuthoringPage() {
                         )}
 
                         <MediaUploadBox
+                          urlOnly={!USE_STAFF_MOCK_API}
                           label="Bảng biểu / Hình ảnh dùng chung cho Nhóm (Tùy chọn)"
                           kind="image"
                           disabled={!canUpdate}
@@ -1154,6 +1168,7 @@ export function TestAuthoringPage() {
                               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                                 {selectedPart.section === 'listening' && (
                                   <MediaUploadBox
+                                    urlOnly={!USE_STAFF_MOCK_API}
                                     label="Tệp âm thanh câu hỏi (Bắt buộc cho Part 1 & Part 2)"
                                     kind="audio"
                                     disabled={!canUpdate}
@@ -1166,7 +1181,7 @@ export function TestAuthoringPage() {
                                             mimeType: 'audio/wav',
                                             durationSec: q.audioDurationSeconds,
                                             url: q.audioUrl,
-                                            status: 'temporary',
+                                            status: q.audioUrl.startsWith('blob:') ? 'temporary' : 'ready',
                                           }
                                         : null
                                     }
@@ -1204,6 +1219,7 @@ export function TestAuthoringPage() {
 
                                 {selectedPart.partNumber === 1 && (
                                   <MediaUploadBox
+                                    urlOnly={!USE_STAFF_MOCK_API}
                                     label="Hình ảnh mô tả Part 1 (Bắt buộc)"
                                     kind="image"
                                     disabled={!canUpdate}

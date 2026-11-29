@@ -133,6 +133,7 @@ export function TestsListPage() {
     mutationFn: ({ id, status }: { id: string; status: AuthoringTestStatus }) =>
       testAuthoringApi.setTestStatus(id, status),
     onSuccess: (saved) => {
+      queryClient.setQueryData(['staff', 'learning', 'test', saved.id], saved)
       void queryClient.invalidateQueries({ queryKey: ['staff', 'learning', 'tests'] })
       notify({
         tone: 'success',

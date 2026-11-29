@@ -1316,6 +1316,8 @@ export const testAuthoringApi = {
         STAFF_API_ENDPOINTS.learning.testDetail(updatedDraft.id),
         {
           ...updatedDraft,
+          workingDraft: undefined,
+          versionHistory: [],
           code: normalizedCode,
           slug: normalizedSlug,
         },
@@ -1414,11 +1416,12 @@ export const testAuthoringApi = {
     id: string,
     actorLabel: string,
     changeNote: string,
+    expectedUpdatedAt?: string,
   ): Promise<ManagedToeicTestRecord> {
     if (!USE_STAFF_MOCK_API) {
       return staffHttpClient.post<ManagedToeicTestRecord>(
         STAFF_API_ENDPOINTS.learning.testPublish(id),
-        { actorLabel, changeNote },
+        { actorLabel, changeNote, expectedUpdatedAt },
       )
     }
 
