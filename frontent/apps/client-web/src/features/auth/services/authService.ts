@@ -2,6 +2,7 @@ import type { UnifiedAuthMeResponseDto } from '@english-center/contracts'
 import { API_ENDPOINTS } from '@/services/api/endpoints'
 import {
   authHttpClient,
+  ApiClientError,
   registerClientUnauthorizedHandler,
 } from '@/services/api/httpClient'
 import { queryClient } from '@/services/api/queryClient'
@@ -113,7 +114,8 @@ export const authService = {
     }
     try {
       await authService.checkSession()
-    } catch {
+    } catch (error) {
+      if (!(error instanceof ApiClientError && error.status === 401)) throw error
       setCurrentUser(null)
     }
   },

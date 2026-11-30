@@ -1,9 +1,11 @@
 import { Link } from 'react-router-dom'
 import { Clock, Mail, MapPin, Phone, ChevronRight } from 'lucide-react'
 import PageBanner from '@/components/ui/PageBanner'
-import { centerInfo } from '@/config/center-info'
+import { useCenterInfo } from '@/hooks/useCenterInfo'
 
 export default function ContactPage() {
+  const { data: centerInfo, error } = useCenterInfo()
+  if (!centerInfo) return <p role={error ? "alert" : "status"}>{error?.message ?? "Đang tải thông tin trung tâm…"}</p>
   return (
     <main className="ec-font bg-[#F5FAFE] pb-16">
       <PageBanner
@@ -65,7 +67,7 @@ export default function ContactPage() {
             <ul className="mt-2 space-y-1.5 text-sm text-[#718096]">
               {centerInfo.workingHours.map((w) => (
                 <li key={w.label}>
-                  <strong className="text-[#243B53]">{w.label}:</strong> {w.time} ({w.note})
+                  <strong className="text-[#243B53]">{w.label}:</strong> {w.hours}
                 </li>
               ))}
             </ul>

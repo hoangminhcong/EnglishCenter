@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { ChevronDown, Menu, Phone, Search, X } from 'lucide-react'
-import { centerInfo, navItems } from '@/config/center-info'
+import { navItems } from '@/config/center-info'
+import { useCenterInfo } from '@/hooks/useCenterInfo'
 import UserAccountDropdown from '@/features/auth/components/UserAccountDropdown'
 
 const navBase =
@@ -9,6 +10,7 @@ const navBase =
 const colorOf = (active: boolean) => (active ? 'text-[#F26522]' : 'text-white')
 
 export default function Header() {
+  const { data: centerInfo } = useCenterInfo()
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
 
@@ -17,15 +19,15 @@ export default function Header() {
       <div className="ec-font relative z-[60] w-full border-b border-[var(--ec-border)] bg-white px-4 py-1.5 text-sm text-[var(--ec-text)] lg:px-8">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <a
-            href={centerInfo.hotlineHref}
+            href={centerInfo?.hotlineHref}
             className="flex items-center gap-2 font-medium transition hover:text-[var(--ec-accent)]"
           >
             <Phone className="h-4 w-4 text-[var(--ec-muted)]" />
-            <span>{centerInfo.hotline}</span>
+            <span>{centerInfo?.hotline}</span>
           </a>
 
           <div className="hidden text-center text-sm font-medium tracking-wide sm:block md:text-sm">
-            {centerInfo.name} – {centerInfo.slogan}
+            {centerInfo?.name} – {centerInfo?.slogan}
           </div>
 
           <UserAccountDropdown />
@@ -39,7 +41,7 @@ export default function Header() {
               <span className="font-black text-[var(--ec-orange)]">E</span>NGLISH CENTER
             </span>
             <span className="-mt-1 whitespace-nowrap text-[9px] font-bold uppercase tracking-wider text-white">
-              {centerInfo.slogan}
+              {centerInfo?.slogan}
             </span>
           </Link>
 

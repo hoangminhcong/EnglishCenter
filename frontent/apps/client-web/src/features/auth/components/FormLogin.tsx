@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { CheckCircle2, ExternalLink, Loader2 } from 'lucide-react'
 import JustValidate from 'just-validate'
 import { API_ENDPOINTS } from '@/services/api/endpoints'
-import { AUTH_API_BASE_URL } from '@/services/api/httpClient'
+import { authHttpClient } from '@/services/api/httpClient'
 import { resolveClientAppPortalAccess, sanitizeClientInternalPath } from '@/services/portal/portalResolver'
 import { authService } from '../services/authService'
 import { validationConfig } from '../services/validationConfig'
@@ -63,29 +63,12 @@ export function FormLogin({ from, registeredMessage, registeredUsername }: FormL
             rememberMe: data.has('rememberMe'),
           } satisfies LoginPayload
           // Gửi JSON cho backend. Trình duyệt nhận và gửi cookie phiên qua credentials.
-          const response = await fetch(`${AUTH_API_BASE_URL}${API_ENDPOINTS.auth.login}`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(dataFinal),
-            signal: AbortSignal.timeout(15_000),
-          })
+          const result = await authHttpClient.post<{ outcome?: string; message?: string }>(API_ENDPOINTS.auth.login, dataFinal)
           if (!active) return
-          const result: {
-            success: boolean
-            message?: string
-            error?: { message?: string }
-            data?: { outcome?: string, message?: string }
-          } = await response.json()
-          if (!active) return
-          if (!response.ok || !result.success) {
-            setLoginError(result.error?.message || result.message || 'Đăng nhập thất bại.')
-            return
-          }
-          if (result.data?.outcome === 'PORTAL_REDIRECT_REQUIRED') {
+          if (result.outcome === 'PORTAL_REDIRECT_REQUIRED') {
             const portal = resolveClientAppPortalAccess({ accountType: 'STAFF', portal: 'STAFF' })
             setPortalRedirect({
-              message: result.data.message ?? 'Vui lòng đăng nhập tại Cổng Nhân sự.',
+              message: result.message ?? 'Vui lòng đăng nhập tại Cổng Nhân sự.',
               safeRedirectUrl: portal.safeRedirectUrl,
             })
             setLoginPassword('')
@@ -101,8 +84,8 @@ export function FormLogin({ from, registeredMessage, registeredUsername }: FormL
           }
           const nextTarget = sanitizeClientInternalPath(from, student.defaultLandingRoute)
           navigate(nextTarget, { replace: true })
-        } catch {
-          if (active) setLoginError('Không thể đăng nhập lúc này. Vui lòng thử lại.')
+        } catch (error) {
+          if (active) setLoginError(error instanceof Error ? error.message : 'Không thể đăng nhập lúc này. Vui lòng thử lại.')
         } finally {
           submitting = false
           if (active) setIsLoggingIn(false)

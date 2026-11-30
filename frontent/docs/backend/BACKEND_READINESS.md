@@ -1,5 +1,7 @@
 # ĐÁNH GIÁ MỨC ĐỘ SẴN SÀNG TÍCH HỢP BACKEND NODE.JS (`BACKEND_READINESS`)
 
+> Tài liệu lịch sử trước khi chuyển sang HTTP. [Báo cáo tích hợp hiện tại](FULLSTACK_INTEGRATION.md).
+
 Tài liệu này tổng hợp trạng thái sẵn sàng của toàn bộ Monorepo **English Center** để kết nối với **Backend NestJS + PostgreSQL + Prisma** mà không cần viết lại giao diện hay luồng điều hướng.
 
 ---

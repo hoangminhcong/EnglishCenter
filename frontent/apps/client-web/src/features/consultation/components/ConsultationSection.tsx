@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ChevronRight, GraduationCap } from 'lucide-react'
 import ConsultationForm from '@/features/consultation/components/ConsultationForm'
-import { CONSULTATION_SECTION_ID, centerInfo, consultationHighlights } from '@/config/center-info'
+import { CONSULTATION_SECTION_ID, consultationHighlights, consultationImage } from '@/config/center-info'
+import { useCenterInfo } from '@/hooks/useCenterInfo'
 
 const pills = [
   { bg: 'bg-[var(--ec-accent)]', num: 'text-[var(--ec-accent)]', shift: '' },
@@ -10,8 +11,9 @@ const pills = [
 ]
 
 export default function ConsultationSection() {
+  const { data: centerInfo } = useCenterInfo()
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
-  const imageFailed = !centerInfo.consultationImage || failedSrc === centerInfo.consultationImage
+  const imageFailed = !consultationImage || failedSrc === consultationImage
 
   return (
     <section
@@ -35,10 +37,10 @@ export default function ConsultationSection() {
               <div className="relative w-72 sm:w-80 lg:w-[360px]">
                 {!imageFailed ? (
                   <img
-                    src={centerInfo.consultationImage}
+                    src={consultationImage}
                     alt="Học viên đạt thành tích TOEIC"
                     className="aspect-[4/3] w-full rounded-2xl object-cover shadow-xl"
-                    onError={() => setFailedSrc(centerInfo.consultationImage)}
+                    onError={() => setFailedSrc(consultationImage)}
                   />
                 ) : (
                   <div className="flex aspect-[4/3] w-full items-center justify-center rounded-2xl bg-[var(--ec-pastel)] shadow-xl">
@@ -47,7 +49,7 @@ export default function ConsultationSection() {
                 )}
                 <div className="absolute bottom-4 left-2 w-32 -rotate-6 rounded-lg border-2 border-white bg-[var(--ec-accent)] p-2 text-white shadow-2xl">
                   <div className="text-[8px] font-bold uppercase tracking-wider text-[#FFB27A]">
-                    {centerInfo.name}
+                    {centerInfo?.name}
                   </div>
                   <div className="mt-0.5 text-[11px] font-extrabold leading-tight">SUBMARINE</div>
                   <div className="text-[7px] text-white/90">TOEIC READING 700-900+</div>

@@ -48,7 +48,6 @@ import type {
 import { toeicConfigApi } from '@/features/toeic-config/api/toeicConfigApi'
 import { hasPermission } from '@/services/permissions/permissions.config'
 import { ActionGuard } from '@/app/guards/ActionGuard'
-import { USE_STAFF_MOCK_API } from '@/services/api/apiConfig'
 import { MediaUploadBox } from '@/shared/components/MediaUploadBox'
 import { PageHeader } from '@/shared/components/PageHeader'
 import { ConfirmDialog } from '@/shared/feedback/ConfirmDialog'
@@ -1006,7 +1005,7 @@ export function TestAuthoringPage() {
                       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                         {selectedPart.section === 'listening' && (
                           <MediaUploadBox
-                            urlOnly={!USE_STAFF_MOCK_API}
+                            urlOnly
                             label="Âm thanh dùng chung cho Nhóm (Part 3 / Part 4)"
                             kind="audio"
                             disabled={!canUpdate}
@@ -1048,7 +1047,7 @@ export function TestAuthoringPage() {
                         )}
 
                         <MediaUploadBox
-                          urlOnly={!USE_STAFF_MOCK_API}
+                          urlOnly
                           label="Bảng biểu / Hình ảnh dùng chung cho Nhóm (Tùy chọn)"
                           kind="image"
                           disabled={!canUpdate}
@@ -1168,7 +1167,7 @@ export function TestAuthoringPage() {
                               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                                 {selectedPart.section === 'listening' && (
                                   <MediaUploadBox
-                                    urlOnly={!USE_STAFF_MOCK_API}
+                                    urlOnly
                                     label="Tệp âm thanh câu hỏi (Bắt buộc cho Part 1 & Part 2)"
                                     kind="audio"
                                     disabled={!canUpdate}
@@ -1219,7 +1218,7 @@ export function TestAuthoringPage() {
 
                                 {selectedPart.partNumber === 1 && (
                                   <MediaUploadBox
-                                    urlOnly={!USE_STAFF_MOCK_API}
+                                    urlOnly
                                     label="Hình ảnh mô tả Part 1 (Bắt buộc)"
                                     kind="image"
                                     disabled={!canUpdate}

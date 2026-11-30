@@ -44,6 +44,7 @@ export function TextField({
   return (
     <div>
       <input
+        name={name}
         type={type}
         value={value}
         aria-label={placeholder}
@@ -69,6 +70,7 @@ export function SelectField({
     <div>
       <div className="relative">
         <select
+          name={name}
           value={value}
           aria-label={placeholder}
           className={`${line} cursor-pointer appearance-none pr-8`}

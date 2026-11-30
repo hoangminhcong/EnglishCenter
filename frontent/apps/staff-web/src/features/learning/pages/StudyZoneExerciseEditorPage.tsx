@@ -39,7 +39,6 @@ import type {
 import { hasPermission } from '@/services/permissions/permissions.config'
 import { ActionGuard } from '@/app/guards/ActionGuard'
 import { MediaUploadBox } from '@/shared/components/MediaUploadBox'
-import { USE_STAFF_MOCK_API } from '@/services/api/apiConfig'
 import { PageHeader } from '@/shared/components/PageHeader'
 import { useToast } from '@/shared/feedback/useToast'
 import { createUniqueId } from '@/shared/utils/staffFormatters'
@@ -510,7 +509,7 @@ export function StudyZoneExerciseEditorPage() {
                   <MediaUploadBox
                     label="Âm thanh câu hỏi (Tùy chọn / Bắt buộc với Listening)"
                     kind="audio"
-                    urlOnly={!USE_STAFF_MOCK_API}
+                    urlOnly
                     disabled={!canUpdate}
                     value={
                       q.audioUrl
@@ -552,7 +551,7 @@ export function StudyZoneExerciseEditorPage() {
                   <MediaUploadBox
                     label="Hình minh họa câu hỏi (Tùy chọn)"
                     kind="image"
-                    urlOnly={!USE_STAFF_MOCK_API}
+                    urlOnly
                     disabled={!canUpdate}
                     value={
                       q.imageUrl

@@ -39,7 +39,7 @@ function validate(v: ConsultationValues): ConsultationErrors {
 }
 
 export default function ConsultationForm() {
-  const { data: courses } = useCourses()
+  const { data: courses, loading: coursesLoading, error: coursesError } = useCourses()
   const [values, setValues] = useState<ConsultationValues>(initialValues)
   const [errors, setErrors] = useState<ConsultationErrors>({})
   const [submitting, setSubmitting] = useState(false)
@@ -49,9 +49,9 @@ export default function ConsultationForm() {
 
   const routeOptions = useMemo(() => {
     if (courses && courses.length > 0) {
-      return courses.map((c) => `${c.scheduleTitle ?? c.name} ${c.scheduleSubtitle ?? ''}`.trim())
+      return courses.map((c) => `${c.scheduleTitle || c.name} ${c.scheduleSubtitle ?? ''}`.trim())
     }
-    return consultationOptions.routes
+    return []
   }, [courses])
 
   const handleChange = (name: keyof ConsultationValues, value: string) => {
@@ -186,7 +186,7 @@ export default function ConsultationForm() {
             required
             options={routeOptions}
             value={values.route}
-            error={errors.route}
+            error={coursesError ?? (!coursesLoading && !routeOptions.length ? 'Hiện chưa có khóa học mở tư vấn.' : errors.route)}
             onChange={handleChange}
           />
         </div>
@@ -206,7 +206,7 @@ export default function ConsultationForm() {
       <div className="mt-8 flex justify-center">
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || coursesLoading || !routeOptions.length}
           className="inline-flex items-center gap-2 rounded-md bg-[var(--ec-orange)] px-8 py-3 text-sm font-extrabold uppercase tracking-wider text-white shadow-lg transition hover:scale-[1.02] hover:bg-[#d95314] disabled:opacity-65 sm:text-base"
         >
           {submitting && <LoaderCircle className="h-4 w-4 animate-spin" />}

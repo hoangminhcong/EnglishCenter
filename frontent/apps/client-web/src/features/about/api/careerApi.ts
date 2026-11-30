@@ -1,15 +1,7 @@
-import { USE_MOCK_API } from '@/services/api/apiConfig'
 import { API_ENDPOINTS } from '@/services/api/endpoints'
 import { ApiClientError, httpClient } from '@/services/api/httpClient'
-import { mockDelay } from '@/services/api/mockUtils'
-import { centerInfo } from '@/config/center-info'
-import { jobPosts } from '@/features/about/mocks/jobs'
 import type { JobPost } from '@/features/about/types'
-import {
-  formatDate,
-  getTodayIsoInVietnam,
-  isIsoDateExpiredInVietnam,
-} from '@/utils/format'
+import { formatDate, getTodayIsoInVietnam, isIsoDateExpiredInVietnam } from '@/utils/format'
 
 const isPubliclyVisibleJob = (j: JobPost) => {
   const st = j.status ?? 'published'
@@ -30,7 +22,7 @@ function normalizeJobForDisplay(job: JobPost, todayInVietnam: string): JobPost {
 
   return {
     ...job,
-    location: job.location || `Các cơ sở ${centerInfo.name}`,
+    location: job.location || 'Các cơ sở của trung tâm',
     status: effectiveStatus,
   }
 }
@@ -39,15 +31,8 @@ export const careerApi = {
   async getPublicJobs(): Promise<JobPost[]> {
     const todayInVietnam = getTodayIsoInVietnam()
 
-    if (!USE_MOCK_API) {
-      const list = await httpClient.get<JobPost[]>(API_ENDPOINTS.careers.publicList)
-      return list
-        .filter(isPubliclyVisibleJob)
-        .map((job) => normalizeJobForDisplay(job, todayInVietnam))
-    }
-
-    await mockDelay()
-    return jobPosts
+    const list = await httpClient.get<JobPost[]>(API_ENDPOINTS.careers.publicList)
+    return list
       .filter(isPubliclyVisibleJob)
       .map((job) => normalizeJobForDisplay(job, todayInVietnam))
   },
@@ -55,20 +40,14 @@ export const careerApi = {
   async getPublicJobById(id: string): Promise<JobPost | null> {
     const todayInVietnam = getTodayIsoInVietnam()
 
-    if (!USE_MOCK_API) {
-      try {
-        const job = await httpClient.get<JobPost | null>(API_ENDPOINTS.careers.publicDetail(id))
-        return job && isPubliclyVisibleJob(job)
-          ? normalizeJobForDisplay(job, todayInVietnam)
-          : null
-      } catch (err) {
-        if (err instanceof ApiClientError && err.status === 404) return null
-        throw err
-      }
+    try {
+      const job = await httpClient.get<JobPost | null>(API_ENDPOINTS.careers.publicDetail(id))
+      return job && isPubliclyVisibleJob(job)
+        ? normalizeJobForDisplay(job, todayInVietnam)
+        : null
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 404) return null
+      throw err
     }
-
-    await mockDelay(150)
-    const found = jobPosts.find((j) => j.id === id && isPubliclyVisibleJob(j))
-    return found ? normalizeJobForDisplay(found, todayInVietnam) : null
   },
 }

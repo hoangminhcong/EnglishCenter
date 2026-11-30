@@ -8,7 +8,7 @@ import {
   Trophy,
   UserCheck,
 } from 'lucide-react';
-import { centerInfo } from '@/config/center-info';
+import { useCenterInfo } from '@/hooks/useCenterInfo';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import UserAccountDropdown from '@/features/auth/components/UserAccountDropdown';
@@ -61,6 +61,7 @@ const PORTAL_NAV_ITEMS = [
 ] as const;
 
 export default function StudentLayout() {
+  const { data: centerInfo } = useCenterInfo()
   const { user, isAuthenticated, isStudent } = useAuth();
   const location = useLocation();
   const { data } = useStudentPortalData();
@@ -99,7 +100,7 @@ export default function StudentLayout() {
                     <span className="text-[#F26522]">E</span>NGLISH CENTER
                   </b>
                   <small className="block text-[11px] font-medium text-[#718096]">
-                    {centerInfo.slogan}
+                    {centerInfo?.slogan}
                   </small>
                 </Link>
 

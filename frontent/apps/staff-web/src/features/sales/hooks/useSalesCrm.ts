@@ -157,7 +157,7 @@ export function useSalesDashboardData(period: SalesPeriodFilter) {
       todayYmdVn,
     ],
     queryFn: () =>
-      salesApi.getDashboardData(actor, {
+      salesApi.getDashboardData({
         period,
         todayYmdVn,
         nowIso,

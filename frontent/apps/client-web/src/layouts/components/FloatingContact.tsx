@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { ChevronsDown, FileText, Headset, MessageCircle, Phone, X } from 'lucide-react'
-import { CONSULTATION_SECTION_ID, centerInfo } from '@/config/center-info'
+import { CONSULTATION_SECTION_ID } from '@/config/center-info'
+import { useCenterInfo } from '@/hooks/useCenterInfo'
 import { InstagramIcon, ZaloIcon } from '@/components/ui/SocialIcons'
 
 const btn =
   'flex h-10 w-10 items-center justify-center rounded-full border-2 border-white text-white shadow-lg transition hover:scale-110'
 
 export default function FloatingContact() {
+  const { data: centerInfo } = useCenterInfo()
   const [open, setOpen] = useState(false)
 
   const scrollToForm = () => {
@@ -16,6 +18,7 @@ export default function FloatingContact() {
     setOpen(false)
   }
 
+  if (!centerInfo) return null
   return (
     <aside
       aria-label="Kênh liên hệ nhanh"

@@ -31,7 +31,6 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useStaffAuth } from '@/features/auth/hooks/useStaffAuth'
 import { coursesApi } from '@/features/courses/api/coursesApi'
 import { learningApi } from '@/features/learning/api/learningApi'
-import { USE_STAFF_MOCK_API } from '@/services/api/apiConfig'
 import type {
   LearningContentStatus,
   ManagedMaterialRecord,
@@ -832,7 +831,7 @@ export function MaterialsPage() {
           />
 
           <MediaUploadBox
-            urlOnly={!USE_STAFF_MOCK_API}
+            urlOnly
             label="Tệp đính kèm học liệu (Bắt buộc trước khi Xuất bản)"
             kind={
               formState.format === 'Audio'

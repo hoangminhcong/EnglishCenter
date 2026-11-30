@@ -47,7 +47,7 @@ function buildRequestUrl(baseUrl: string, endpoint: string, params?: QueryParams
   const normalizedBase = baseUrl.replace(/\/+$/, '')
   const path = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
   const originFallback =
-    typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
+    globalThis.location?.origin || 'http://localhost'
   const url = new URL(`${normalizedBase}${path}`, originFallback)
 
   if (params) {
@@ -135,14 +135,16 @@ export function createApiClient(config: ApiClientConfig): ApiClientInstance {
       controller.abort()
     }, timeoutMs)
 
+    const abortRequest = () => controller.abort()
     if (options?.signal) {
       if (options.signal.aborted) {
         controller.abort()
       } else {
-        options.signal.addEventListener('abort', () => controller.abort(), { once: true })
+        options.signal.addEventListener('abort', abortRequest, { once: true })
       }
     }
 
+    let parsed: unknown
     let response: Response
     try {
       response = await fetch(buildRequestUrl(config.baseUrl, endpoint, options?.params), {
@@ -157,7 +159,16 @@ export function createApiClient(config: ApiClientConfig): ApiClientInstance {
               : JSON.stringify(options.body),
         signal: controller.signal,
       })
+      if (response.status !== 204 && response.status !== 205) {
+        const text = await response.text()
+        try {
+          parsed = JSON.parse(text)
+        } catch {
+          if (response.ok) throw new ApiClientError('Máy chủ trả về phản hồi JSON không hợp lệ.', response.status)
+        }
+      }
     } catch (err) {
+      if (err instanceof ApiClientError) throw err
       const isAbort = err instanceof DOMException && err.name === 'AbortError'
       if (isAbort && !didTimeout) {
         throw new ApiClientError('Yêu cầu đã được hủy.', 0, err, 'REQUEST_ABORTED')
@@ -172,10 +183,8 @@ export function createApiClient(config: ApiClientConfig): ApiClientInstance {
       )
     } finally {
       globalThis.clearTimeout(timeoutId)
+      options?.signal?.removeEventListener('abort', abortRequest)
     }
-
-    const isJson = response.headers.get('content-type')?.includes('application/json')
-    const parsed: unknown = isJson ? await response.json().catch(() => null) : null
 
     if (!response.ok) {
       const { message, validationIssues } = extractServerError(response.status, parsed)

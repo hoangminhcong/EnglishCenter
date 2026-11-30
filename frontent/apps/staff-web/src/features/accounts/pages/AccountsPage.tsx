@@ -51,7 +51,6 @@ import {
   removeDiacritics,
 } from '@english-center/utils'
 import { ActionGuard } from '@/app/guards/ActionGuard'
-import { DEPARTMENT_CATALOG } from '@/config/departments.config'
 import {
   evaluatePasswordPolicy,
   generateStrongTemporaryPassword,
@@ -152,7 +151,7 @@ export function AccountsPage() {
   const [cPhone, setCPhone] = useState('')
   const [cEmail, setCEmail] = useState('')
   const [cBranchId, setCBranchId] = useState('')
-  const [cDepartmentId, setCDepartmentId] = useState('dept-sales')
+  const [cDepartmentId, setCDepartmentId] = useState('')
   const [cJobTitle, setCJobTitle] = useState('')
   const [cToeicScore, setCToeicScore] = useState('')
   const [cSpecializations, setCSpecializations] = useState('')
@@ -187,7 +186,7 @@ export function AccountsPage() {
   const [ePhone, setEPhone] = useState('')
   const [eEmail, setEEmail] = useState('')
   const [eBranchId, setEBranchId] = useState('')
-  const [eDepartmentId, setEDepartmentId] = useState('dept-sales')
+  const [eDepartmentId, setEDepartmentId] = useState('')
   const [eJobTitle, setEJobTitle] = useState('')
   const [eWorkStatus, setEWorkStatus] = useState<EmployeeWorkStatus>('ACTIVE')
   const [eToeicScore, setEToeicScore] = useState('')
@@ -462,24 +461,6 @@ export function AccountsPage() {
     [branches],
   )
 
-  const createDepartmentOptions = useMemo(
-    () =>
-      DEPARTMENT_CATALOG.filter((d) => d.applicableProfileTypes.includes(cProfileType)).map((d) => ({
-        value: d.id,
-        label: `${d.name} (${d.code})`,
-      })),
-    [cProfileType],
-  )
-
-  const editDepartmentOptions = useMemo(
-    () =>
-      DEPARTMENT_CATALOG.filter((d) => d.applicableProfileTypes.includes(eProfileType)).map((d) => ({
-        value: d.id,
-        label: `${d.name} (${d.code})`,
-      })),
-    [eProfileType],
-  )
-
   const assignableRoleTemplates = useMemo(
     () => ROLE_DEFINITIONS.filter((r) => canGrantAdmin || r.role !== 'ADMIN'),
     [canGrantAdmin],
@@ -503,7 +484,7 @@ export function AccountsPage() {
     setCPhone('')
     setCEmail('')
     setCBranchId(defaultBranch)
-    setCDepartmentId('dept-sales')
+    setCDepartmentId('')
     setCJobTitle('')
     setCToeicScore('')
     setCSpecializations('')
@@ -1149,12 +1130,11 @@ export function AccountsPage() {
                 onChange={(e) => {
                   const nextType = e.target.value as EmployeeProfileType
                   setCProfileType(nextType)
+                  setCDepartmentId('')
                   if (nextType === 'TEACHER') {
-                    setCDepartmentId('dept-teaching')
                     setCRole('TEACHER')
                     setCScopeType('OWN')
                   } else {
-                    setCDepartmentId('dept-sales')
                     setCRole('SALES')
                     setCScopeType('OWN')
                   }
@@ -1235,12 +1215,12 @@ export function AccountsPage() {
                 options={branchSelectOptions}
               />
 
-              <SelectField
+              <InputField
                 id="create-department"
-                label="Phòng ban *"
+                label="Mã phòng ban *"
                 value={cDepartmentId}
                 onChange={(e) => setCDepartmentId(e.target.value)}
-                options={createDepartmentOptions}
+                placeholder="Nhập mã phòng ban do trung tâm cấp"
               />
 
               {cProfileType === 'TEACHER' && (
@@ -1634,12 +1614,7 @@ export function AccountsPage() {
               onChange={(e) => {
                 const nextType = e.target.value as EmployeeProfileType
                 setEProfileType(nextType)
-                const matchingDepts = DEPARTMENT_CATALOG.filter((d) =>
-                  d.applicableProfileTypes.includes(nextType),
-                )
-                if (!matchingDepts.some((d) => d.id === eDepartmentId) && matchingDepts[0]) {
-                  setEDepartmentId(matchingDepts[0].id)
-                }
+                setEDepartmentId('')
               }}
               options={[
                 { value: 'EMPLOYEE', label: 'EMPLOYEE (Nhân viên)' },
@@ -1693,12 +1668,12 @@ export function AccountsPage() {
               onChange={(e) => setEBranchId(e.target.value)}
               options={branchSelectOptions}
             />
-            <SelectField
+            <InputField
               id="edit-dept"
-              label="Phòng ban *"
+              label="Mã phòng ban *"
               value={eDepartmentId}
               onChange={(e) => setEDepartmentId(e.target.value)}
-              options={editDepartmentOptions}
+                placeholder="Nhập mã phòng ban do trung tâm cấp"
             />
             <div className="sm:col-span-2">
               <InputField

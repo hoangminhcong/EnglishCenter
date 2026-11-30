@@ -1,6 +1,6 @@
 # English Center – Monorepo System
 
-Hệ thống phần mềm đào tạo và luyện thi TOEIC **English Center**, tổ chức theo kiến trúc **npm Workspaces Monorepo** gồm 2 ứng dụng Frontend độc lập, 4 gói dùng chung và tầng Adapter sẵn sàng kết nối **Backend Node.js (NestJS) + PostgreSQL**.
+Hệ thống phần mềm đào tạo và luyện thi TOEIC **English Center**, tổ chức theo kiến trúc **npm Workspaces Monorepo** gồm 2 ứng dụng Frontend độc lập, 4 gói dùng chung và backend **Node.js (Express) + PostgreSQL** trong thư mục `../backend`.
 
 ---
 
@@ -17,9 +17,8 @@ Hệ thống phần mềm đào tạo và luyện thi TOEIC **English Center**, 
 
 ## 2. Chế độ Dữ liệu & Kết nối Backend
 
-- Khi chưa cấu hình `VITE_API_BASE_URL` (Backend chưa triển khai), cả hai ứng dụng chạy qua **Empty/Development Adapter**: khởi tạo ở trạng thái **dữ liệu rỗng (`[]`)**, không tự động sinh tài khoản Demo hay số liệu giả trên giao diện, và hiển thị Empty State chuẩn cho từng module.
 - Dữ liệu mẫu kiểm thử (`Test Fixtures`) được tách riêng hoàn toàn trong thư mục `tests/fixtures/` của từng ứng dụng và chỉ nạp khi chạy bộ kiểm thử tự động (`npm test`).
-- Khi Backend Node.js sẵn sàng: sao chép `.env.example` sang `.env.local`, khai báo `VITE_API_BASE_URL` và đặt `VITE_USE_MOCK_API=false` / `VITE_STAFF_DATA_SOURCE=api` để chuyển sang **HTTP Adapter**.
+- Hai ứng dụng gọi REST API bằng cookie HttpOnly. Dev mặc định dùng cổng 3000 trên cùng hostname, production dùng `/api/v1` qua reverse proxy. Đặt `VITE_API_BASE_URL` để đổi địa chỉ. Xem [kết quả tích hợp](docs/backend/FULLSTACK_INTEGRATION.md).
 
 ---
 

@@ -1,6 +1,6 @@
 import { useEffect, useState, type SyntheticEvent } from 'react'
 import { CircleAlert, CircleCheck, LoaderCircle, X } from 'lucide-react'
-import { centerInfo } from '@/config/center-info'
+import { useCenterInfo } from '@/hooks/useCenterInfo'
 import { isValidEmail, isValidVnPhone } from '@/utils/validators'
 import { scheduleApi } from '@/features/schedules/api/scheduleApi'
 import type { PublicScheduleItem, ScheduleBranch, ScheduleCourse } from '@/features/schedules/types'
@@ -64,6 +64,7 @@ export default function ConsultationModal({
   courses,
   onClose,
 }: ConsultationModalProps) {
+  const { data: centerInfo } = useCenterInfo()
   const defaultCourseLabel = schedule
     ? `${schedule.courseName} ${schedule.courseSubtitle}`.trim()
     : ''
@@ -153,7 +154,7 @@ export default function ConsultationModal({
               ĐĂNG KÝ NHẬN TƯ VẤN
             </h2>
             <p className="mt-0.5 text-xs text-white/85">
-              {centerInfo.name} – Lớp {schedule.classTypeLabel} ({schedule.studyMode})
+              {centerInfo?.name} – Lớp {schedule.classTypeLabel} ({schedule.studyMode})
             </p>
           </div>
           <button

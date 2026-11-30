@@ -52,6 +52,10 @@ export function CenterInfoPage() {
 
   const saveMutation = useMutation({
     mutationFn: (payload: CenterInfoSettings) => cmsApi.updateCenterInfo(payload, actorLabel),
+    onError: (failure) => {
+      setConfirmOpen(false)
+      setValidationError(failure.message)
+    },
     onSuccess: (saved) => {
       setEditedDraft(saved)
       setConfirmOpen(false)
@@ -65,7 +69,6 @@ export function CenterInfoPage() {
     },
   })
 
-  if (isLoading || !draft) return <LoadingBlock label="Đang tải cấu hình trung tâm..." />
   if (error) {
     return (
       <ErrorBlock
@@ -76,6 +79,7 @@ export function CenterInfoPage() {
       />
     )
   }
+  if (isLoading || !draft) return <LoadingBlock label="Đang tải cấu hình trung tâm..." />
 
   const updateWorkingHourSlot = (
     slotId: string,

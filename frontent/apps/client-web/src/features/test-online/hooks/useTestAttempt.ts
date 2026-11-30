@@ -4,7 +4,6 @@ import { useAsync } from '@/hooks/useAsync'
 import { CLIENT_QUERY_KEYS } from '@/services/api/queryKeys'
 import { attemptApi } from '@/features/test-online/api/attemptApi'
 import { testApi } from '@/features/test-online/api/testApi'
-import { USE_MOCK_API } from '@/services/api/apiConfig'
 import type { Test, TestAttempt } from '@/features/test-online/types/test.types'
 
 export interface ActiveAttemptSession {
@@ -36,8 +35,7 @@ export function useTestAttemptResult(attemptId: string) {
     if (!attemptId) return null
     const result = await attemptApi.getAttemptResult(attemptId)
     if (!result) return null
-    const test = (await testApi.getTestById(result.testId)) ??
-      (USE_MOCK_API ? await testApi.getTestBySlug(result.testSlug) : null)
+    const test = await testApi.getTestById(result.testId)
     const attempt = await attemptApi.getAttemptById(attemptId)
     return { result, test, attempt }
   }, [attemptId])

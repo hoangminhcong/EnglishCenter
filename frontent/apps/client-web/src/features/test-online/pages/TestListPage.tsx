@@ -3,13 +3,15 @@ import { Link } from 'react-router-dom'
 import { BookOpen, GraduationCap, Headphones, History, MousePointerClick } from 'lucide-react'
 import PageBanner from '@/components/ui/PageBanner'
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/components/ui/StateViews'
-import { CONSULTATION_SECTION_ID, centerInfo } from '@/config/center-info'
+import { CONSULTATION_SECTION_ID } from '@/config/center-info'
+import { useCenterInfo } from '@/hooks/useCenterInfo'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useTests } from '@/features/test-online/hooks/useTests'
 import { TestCollectionTimeline } from '@/features/test-online/components/TestCollectionTimeline'
 import type { TestSkillCategory } from '@/features/test-online/types/test.types'
 
 export default function TestListPage() {
+  const { data: centerInfo } = useCenterInfo()
   usePageTitle('Test Online – Luyện thi TOEIC trực tuyến')
   const { data, loading, error, retry } = useTests()
   const [skillTab, setSkillTab] = useState<TestSkillCategory>('listening_reading')
@@ -31,7 +33,7 @@ export default function TestListPage() {
     <div className="ec-reading-font min-h-screen bg-white pb-16">
       <PageBanner
         title="TEST ONLINE – LUYỆN THI TOEIC TRỰC TUYẾN"
-        badge={`${centerInfo.name} Testing Platform`}
+        badge={`${centerInfo?.name ?? 'TOEIC'} Testing Platform`}
         subtitle="Hệ thống thi thử TOEIC trực tuyến bám sát cấu trúc đề thi thật – Chấm điểm & giải thích chi tiết ngay sau khi nộp."
         image="https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=1400"
       />
@@ -139,7 +141,7 @@ export default function TestListPage() {
                 </p>
                 <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold">
                   <GraduationCap className="h-3.5 w-3.5" />
-                  <span>Cùng {centerInfo.name}</span>
+                  <span>Cùng {centerInfo?.name}</span>
                 </div>
               </div>
             </Link>

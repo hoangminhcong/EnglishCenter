@@ -1,7 +1,9 @@
 import { Mail, MapPin, Phone } from 'lucide-react'
-import { centerInfo } from '@/config/center-info'
+import { useCenterInfo } from '@/hooks/useCenterInfo'
 
 export default function FooterContact() {
+  const { data: centerInfo, error } = useCenterInfo()
+  if (!centerInfo) return <p role={error ? "alert" : "status"}>{error?.message ?? "Đang tải thông tin trung tâm…"}</p>
   return (
     <div className="space-y-4 lg:col-span-4">
       <h2 className="text-base font-extrabold uppercase leading-snug tracking-wide text-white ec-shadow-text">
@@ -34,7 +36,7 @@ export default function FooterContact() {
         <div className="space-y-1 text-xs sm:text-[13px]">
           {centerInfo.workingHours.map((w) => (
             <p key={w.label}>
-              <strong>{w.label}:</strong> {w.time} <em>({w.note})</em>
+              <strong>{w.label}:</strong> {w.hours}
             </p>
           ))}
         </div>

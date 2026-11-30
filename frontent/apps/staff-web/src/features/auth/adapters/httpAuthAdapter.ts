@@ -13,11 +13,9 @@ import type {
 import { STAFF_API_ENDPOINTS } from '@/services/api/endpoints'
 import { StaffApiClientError, staffHttpClient } from '@/services/api/httpClient'
 import type { AuthRepository } from '@/features/auth/repositories/authRepository'
-import { sessionTokenManager } from '@/features/auth/services/sessionTokenManager'
 
 interface BackendLoginHttpPayload {
   outcome?: 'AUTHENTICATED' | 'PASSWORD_RESET_REQUIRED' | 'PORTAL_REDIRECT_REQUIRED'
-  accessToken?: string
   accountType?: AccountType
   portal?: PortalType
   targetPortal?: PortalType
@@ -30,10 +28,6 @@ interface BackendLoginHttpPayload {
   session?: UnifiedAuthMeResponseDto
 }
 
-/**
- * HTTP Auth Adapter chuẩn bị sẵn để kết nối Backend Node.js dùng chung (/api/v1/auth/*).
- * Lưu ý: Backend chưa được triển khai trong phạm vi hiện tại; Adapter này chỉ kích hoạt khi tắt Mock.
- */
 export const httpAuthAdapter: AuthRepository = {
   async login(input: StaffLoginRequestDto): Promise<StaffLoginOutcomeDto> {
     const response = await staffHttpClient.post<BackendLoginHttpPayload>(
@@ -63,7 +57,6 @@ export const httpAuthAdapter: AuthRepository = {
       response.targetPortal === 'CLIENT' ||
       response.accountType === 'STUDENT'
     ) {
-      sessionTokenManager.clear()
       return {
         outcome: 'PORTAL_REDIRECT_REQUIRED',
         accountType: response.accountType ?? 'STUDENT',
@@ -76,16 +69,11 @@ export const httpAuthAdapter: AuthRepository = {
       }
     }
 
-    if (response.accessToken) {
-      sessionTokenManager.setAccessToken(response.accessToken)
-    }
-
     const mePayload =
       response.session ??
       (await staffHttpClient.get<UnifiedAuthMeResponseDto>(STAFF_API_ENDPOINTS.auth.me))
 
     if (mePayload.portal !== 'STAFF' || mePayload.accountType !== 'STAFF') {
-      sessionTokenManager.clear()
       return {
         outcome: 'PORTAL_REDIRECT_REQUIRED',
         accountType: mePayload.accountType,
@@ -97,14 +85,12 @@ export const httpAuthAdapter: AuthRepository = {
     }
 
     if (!mePayload.permissions || mePayload.permissions.length === 0) {
-      sessionTokenManager.clear()
       throw new StaffApiClientError('Tài khoản chưa được cấp quyền truy cập hệ thống.', 403)
     }
 
     return {
       outcome: 'AUTHENTICATED',
       session: mePayload,
-      accessToken: response.accessToken,
     }
   },
 
@@ -112,13 +98,8 @@ export const httpAuthAdapter: AuthRepository = {
     input: CompleteFirstLoginPasswordRequestDto,
   ): Promise<AuthenticatedStaffSessionDto> {
     const res = await staffHttpClient.post<{
-      accessToken?: string
       session?: AuthenticatedStaffSessionDto
     }>(STAFF_API_ENDPOINTS.auth.completeFirstLoginPassword, input)
-
-    if (res.accessToken) {
-      sessionTokenManager.setAccessToken(res.accessToken)
-    }
 
     const session = res.session ?? (await this.getCurrentUser())
     if (!session) {
@@ -148,21 +129,16 @@ export const httpAuthAdapter: AuthRepository = {
     try {
       const me = await staffHttpClient.get<UnifiedAuthMeResponseDto>(STAFF_API_ENDPOINTS.auth.me)
       if (me.accountType !== 'STAFF' || me.portal !== 'STAFF') {
-        sessionTokenManager.clear()
         return null
       }
       return me
-    } catch {
-      sessionTokenManager.clear()
-      return null
+    } catch (error) {
+      if (error instanceof StaffApiClientError && error.status === 401) return null
+      throw error
     }
   },
 
   async logout(): Promise<void> {
-    try {
-      await staffHttpClient.post<unknown>(STAFF_API_ENDPOINTS.auth.logout)
-    } finally {
-      sessionTokenManager.clear()
-    }
+    await staffHttpClient.post<unknown>(STAFF_API_ENDPOINTS.auth.logout)
   },
 }

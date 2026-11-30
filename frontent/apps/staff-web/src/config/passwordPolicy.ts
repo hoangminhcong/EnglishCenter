@@ -119,29 +119,3 @@ export function generateStrongTemporaryPassword(length = 12): string {
 
   return chars.join('')
 }
-
-/**
- * Băm một chiều SHA-256 phục vụ Mock Auth Verifier.
- * Tuyệt đối không lưu plaintext password vào UserAccount, SessionStorage hay LocalStorage.
- */
-export async function hashMockCredential(userId: string, password: string): Promise<string> {
-  const input = `ec_mock_salt_v1::${userId}::${password}`
-  if (globalThis.crypto?.subtle) {
-    const encoded = new TextEncoder().encode(input)
-    const buffer = await globalThis.crypto.subtle.digest('SHA-256', encoded)
-    return Array.from(new Uint8Array(buffer))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('')
-  }
-  // Dự phòng hàm băm không đảo ngược khi môi trường test thiếu subtle
-  let h1 = 0xdeadbeef
-  let h2 = 0x41c6ce57
-  for (let i = 0; i < input.length; i++) {
-    const ch = input.charCodeAt(i)
-    h1 = Math.imul(h1 ^ ch, 2654435761)
-    h2 = Math.imul(h2 ^ ch, 1597334677)
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
-  return `${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0).toString(16).padStart(8, '0')}`
-}

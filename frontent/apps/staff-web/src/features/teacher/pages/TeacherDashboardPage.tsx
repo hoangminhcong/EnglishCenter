@@ -42,7 +42,7 @@ export function TeacherDashboardPage() {
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: TEACHER_QUERY_KEYS.dashboard(actor.userId, todayYmdVn),
-    queryFn: () => teacherApi.getDashboardData(actor, todayYmdVn),
+    queryFn: () => teacherApi.getDashboardData(todayYmdVn),
   })
 
   if (isLoading) return <LoadingBlock label="Đang tải dữ liệu lớp giảng dạy của bạn..." />

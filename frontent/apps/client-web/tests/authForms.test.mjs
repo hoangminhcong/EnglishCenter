@@ -168,7 +168,7 @@ test('staff credentials show the staff portal notice and clear the password', as
   assert.equal(document.getElementById('login-password').value, '')
 })
 
-test('register, login, restore and logout use the server even in mock data mode', async (t) => {
+test('register, login, restore and logout use the server session', async (t) => {
   const session = {
     accountType: 'STUDENT', portal: 'CLIENT',
     user: { id: 'server-id', username: 'test.auth.form', status: 'ACTIVE', displayName: 'Server User' },

@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { Camera, MessageCircle, Share2 } from 'lucide-react'
-import { centerInfo } from '@/config/center-info'
+import { useCenterInfo } from '@/hooks/useCenterInfo'
 import { FacebookIcon, InstagramIcon, ZaloIcon } from '@/components/ui/SocialIcons'
 
 export default function FooterSocial() {
-  const { fanpage, social, name } = centerInfo
+  const { data: centerInfo, error } = useCenterInfo()
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  if (!centerInfo) return <p role={error ? "alert" : "status"}>{error?.message ?? "Đang tải thông tin trung tâm…"}</p>
+  const { fanpage, social, name } = centerInfo
   const activityFailed = !fanpage.activityImage || failedSrc === fanpage.activityImage
 
   const links = [
@@ -43,8 +45,7 @@ export default function FooterSocial() {
             EC
           </div>
           <div>
-            <h4 className="text-xs font-bold leading-tight text-[#2878B8]">{fanpage.name}</h4>
-            <p className="text-[11px] text-[#718096]">{fanpage.followers}</p>
+            <h4 className="text-xs font-bold leading-tight text-[#2878B8]">{name}</h4>
           </div>
         </div>
 
@@ -74,7 +75,7 @@ export default function FooterSocial() {
             src={fanpage.activityImage}
             alt="Hoạt động trung tâm"
             className="h-full w-full object-cover"
-            onError={() => setFailedSrc(fanpage.activityImage)}
+            onError={() => setFailedSrc(fanpage.activityImage ?? null)}
           />
         ) : (
           <div className="flex flex-col items-center gap-1 text-[#111827]">
@@ -85,7 +86,7 @@ export default function FooterSocial() {
       </div>
 
       <div className="flex gap-3">
-        {links.map((l) => (
+        {links.filter((l) => l.href).map((l) => (
           <a
             key={l.label}
             href={l.href}

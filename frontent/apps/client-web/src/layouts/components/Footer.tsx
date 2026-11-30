@@ -1,4 +1,4 @@
-import { centerInfo } from '@/config/center-info'
+import { useCenterInfo } from '@/hooks/useCenterInfo'
 import ConsultationSection from '@/features/consultation/components/ConsultationSection'
 import FloatingContact from '@/layouts/components/FloatingContact'
 import BackToTop from '@/layouts/components/BackToTop'
@@ -6,9 +6,8 @@ import FooterAbout from '@/layouts/components/FooterAbout'
 import FooterContact from '@/layouts/components/FooterContact'
 import FooterSocial from '@/layouts/components/FooterSocial'
 
-const CURRENT_YEAR = new Date().getFullYear()
-
 export default function Footer() {
+  const { data: centerInfo } = useCenterInfo()
   return (
     <>
       <ConsultationSection />
@@ -21,7 +20,7 @@ export default function Footer() {
             <FooterSocial />
           </div>
           <div className="mt-10 border-t border-[#111827]/30 pt-4 text-center text-xs">
-            © {CURRENT_YEAR} {centerInfo.name}. {centerInfo.slogan}.
+            {centerInfo?.copyrightText}
           </div>
         </div>
       </footer>

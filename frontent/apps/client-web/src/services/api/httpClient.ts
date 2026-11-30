@@ -4,7 +4,7 @@ import {
   type ApiEnvelope,
   type QueryParams,
 } from '@english-center/api-client'
-import { API_BASE_URL, API_CONFIG_ERROR } from '@/services/api/apiConfig'
+import { API_BASE_URL } from '@/services/api/apiConfig'
 
 export { ApiClientError, type ApiEnvelope, type QueryParams }
 
@@ -26,13 +26,5 @@ const clientOptions = {
   },
 }
 
-export const httpClient = createApiClient({
-  ...clientOptions, baseUrl: API_BASE_URL, configError: API_CONFIG_ERROR,
-})
-
-export const AUTH_API_BASE_URL = API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:3000/api/v1' : '/api/v1')
-
-export const authHttpClient = createApiClient({
-  ...clientOptions,
-  baseUrl: AUTH_API_BASE_URL,
-})
+export const httpClient = createApiClient({ ...clientOptions, baseUrl: API_BASE_URL })
+export const authHttpClient = httpClient

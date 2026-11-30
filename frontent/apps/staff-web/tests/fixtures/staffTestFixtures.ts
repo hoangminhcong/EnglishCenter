@@ -1,25 +1,25 @@
 import type { CenterClassOfferingDto } from '@english-center/contracts'
 import { getTodayIsoInVietnam, shiftIsoYmd } from '@english-center/utils'
-import { hashMockCredential } from '../../src/config/passwordPolicy.ts'
+import { hashMockCredential } from './legacy/config/passwordPolicy.ts'
 import {
   MOCK_CREDENTIAL_DIGESTS_KEY,
   STAFF_IDENTITY_STORE_KEY,
   STUDENT_SUPERVISION_ACCOUNTS_KEY,
   type StaffIdentityMockStoreState,
   type StudentSupervisionSeedRecord,
-} from '../../src/features/auth/mocks/staffIdentityMockStore.ts'
-import { BRANCHES_MOCK_KEY } from '../../src/features/content/api/cmsApi.ts'
-import type { ManagedBranchRecord } from '../../src/features/content/types/cms.types.ts'
-import { COURSES_MOCK_KEY } from '../../src/features/courses/api/coursesApi.ts'
-import type { ManagedCourseRecord } from '../../src/features/courses/types/courses.types.ts'
-import { TOEIC_TESTS_MOCK_KEY } from '../../src/features/learning/api/testAuthoringApi.ts'
-import type { ManagedToeicTestRecord } from '../../src/features/learning/types/testAuthoring.types.ts'
+} from './legacy/features/auth/mocks/staffIdentityMockStore.ts'
+import { BRANCHES_MOCK_KEY } from './legacy/features/content/api/cmsApi.ts'
+import type { ManagedBranchRecord } from '@/features/content/types/cms.types'
+import { COURSES_MOCK_KEY } from './legacy/features/courses/api/coursesApi.ts'
+import type { ManagedCourseRecord } from '@/features/courses/types/courses.types'
+import { TOEIC_TESTS_MOCK_KEY } from './legacy/features/learning/api/testAuthoringApi.ts'
+import type { ManagedToeicTestRecord } from '@/features/learning/types/testAuthoring.types'
 import {
   SALES_CRM_MOCK_KEY,
   type SalesMockStoreState,
-} from '../../src/features/sales/services/salesApi.ts'
-import { CENTER_CLASSES_MOCK_KEY } from '../../src/features/training/api/trainingApi.ts'
-import { writeMockCollection } from '../../src/services/mock/mockStorage.ts'
+} from './legacy/features/sales/services/salesApi.ts'
+import { CENTER_CLASSES_MOCK_KEY } from './legacy/features/training/api/trainingApi.ts'
+import { writeMockCollection } from './legacy/services/mock/mockStorage.ts'
 import {
   ACADEMIC_OPS_MOCK_KEY,
   ACCOUNTING_OPS_MOCK_KEY,
@@ -27,7 +27,7 @@ import {
   type AcademicOpsMockState,
   type AccountingOpsMockState,
   type TeacherOpsMockState,
-} from '../../src/services/mock/operationsMockStore.ts'
+} from './legacy/services/mock/operationsMockStore.ts'
 
 export const STAFF_IDENTITY_FIXTURE_KEY = STAFF_IDENTITY_STORE_KEY
 export const STAFF_CRED_DIGESTS_FIXTURE_KEY = MOCK_CREDENTIAL_DIGESTS_KEY

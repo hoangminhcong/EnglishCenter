@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
 import { Award, BookOpen, ChevronRight, Compass, Users } from 'lucide-react'
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/components/ui/StateViews'
-import { centerInfo, CONSULTATION_SECTION_ID, DOCUMENTS_PATH } from '@/config/center-info'
+import { CONSULTATION_SECTION_ID, DOCUMENTS_PATH } from '@/config/center-info'
+import { useCenterInfo } from '@/hooks/useCenterInfo'
 import { useCourses } from '@/features/courses/hooks/useCourses'
 
 const features = [
@@ -26,6 +27,7 @@ const features = [
 ]
 
 export default function HomePage() {
+  const { data: centerInfo } = useCenterInfo()
   const { data, loading, error, retry } = useCourses({ featured: true })
   const featuredCourses = (data ?? []).slice(0, 3)
 
@@ -41,16 +43,12 @@ export default function HomePage() {
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
           <div className="lg:col-span-6">
             <span className="inline-block rounded-full bg-[#EAF6FD] px-4 py-1.5 text-xs font-extrabold uppercase tracking-widest text-[#2878B8]">
-              {centerInfo.name} – {centerInfo.slogan}
+              {centerInfo?.name} – {centerInfo?.slogan}
             </span>
 
             <h1 className="mt-4 text-3xl font-extrabold leading-tight text-[#243B53] sm:text-4xl lg:text-5xl">
               Chinh phục tiếng Anh, <span className="text-[#2878B8]">mở rộng tương lai</span>
             </h1>
-
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-[#64748B]">
-              {centerInfo.intro}
-            </p>
 
             <div className="mt-8 flex flex-wrap gap-3.5">
               <Link
@@ -87,7 +85,7 @@ export default function HomePage() {
             VỀ CHÚNG TÔI
           </span>
           <h2 className="mt-2 text-2xl font-extrabold text-[#243B53] sm:text-3xl">
-            Chào mừng đến với {centerInfo.name}
+            Chào mừng đến với {centerInfo?.name}
           </h2>
           <p className="mt-2 text-sm text-[#64748B] sm:text-base">
             Môi trường học tiếng Anh hiện đại, thân thiện và thực chiến cho sinh viên và người đi làm.

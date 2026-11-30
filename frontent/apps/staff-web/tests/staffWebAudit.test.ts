@@ -8,27 +8,27 @@ import {
   evaluatePasswordPolicy,
   generateStrongTemporaryPassword,
   hashMockCredential,
-} from '../src/config/passwordPolicy.ts'
-import { academicApi } from '../src/features/academic/services/academicApi.ts'
-import { accountingApi } from '../src/features/accounting/services/accountingApi.ts'
-import { accountsApi } from '../src/features/accounts/api/accountsApi.ts'
-import { authService } from '../src/features/auth/services/authService.ts'
-import { cmsApi } from '../src/features/content/api/cmsApi.ts'
-import { coursesApi } from '../src/features/courses/api/coursesApi.ts'
+} from './fixtures/legacy/config/passwordPolicy.ts'
+import { academicApi } from './fixtures/legacy/features/academic/services/academicApi.ts'
+import { accountingApi } from './fixtures/legacy/features/accounting/services/accountingApi.ts'
+import { accountsApi } from './fixtures/legacy/features/accounts/api/accountsApi.ts'
+import { authService } from './fixtures/legacy/features/auth/services/authService.ts'
+import { cmsApi } from './fixtures/legacy/features/content/api/cmsApi.ts'
+import { coursesApi } from './fixtures/legacy/features/courses/api/coursesApi.ts'
 import {
   projectPublicStudentTestPayload,
   testAuthoringApi,
-} from '../src/features/learning/api/testAuthoringApi.ts'
-import { canAccessLead } from '../src/features/sales/services/salesApi.ts'
-import { teacherApi } from '../src/features/teacher/services/teacherApi.ts'
-import { trainingApi } from '../src/features/training/api/trainingApi.ts'
-import { calculateNetTuition } from '../src/features/tuition/api/tuitionApi.ts'
-import * as mockStorageModule from '../src/services/mock/mockStorage.ts'
+} from './fixtures/legacy/features/learning/api/testAuthoringApi.ts'
+import { canAccessLead } from './fixtures/legacy/features/sales/services/salesApi.ts'
+import { teacherApi } from './fixtures/legacy/features/teacher/services/teacherApi.ts'
+import { trainingApi } from './fixtures/legacy/features/training/api/trainingApi.ts'
+import { calculateNetTuition } from './fixtures/legacy/features/tuition/api/tuitionApi.ts'
+import * as mockStorageModule from './fixtures/legacy/services/mock/mockStorage.ts'
 import {
   readAcademicOpsStore,
   readAccountingOpsStore,
   readTeacherOpsStore,
-} from '../src/services/mock/operationsMockStore.ts'
+} from './fixtures/legacy/services/mock/operationsMockStore.ts'
 import {
   FIXED_ROLE_PERMISSIONS,
   PERMISSION_CATALOG,
@@ -38,16 +38,16 @@ import {
   getPermissionsForRole,
   isPermittedStaffRoute,
   resolveStaffDefaultHomePath,
-} from '../src/services/permissions/permissions.config.ts'
+} from '@/services/permissions/permissions.config'
 import {
   resolveStaffAppPortalAccess,
   sanitizeInternalRoutePath,
-} from '../src/services/portal/portalResolver.ts'
+} from '@/services/portal/portalResolver'
 import {
   normalizeVnPhone,
   toVietnamYmd,
-} from '../src/shared/utils/staffFormatters.ts'
-import type { PermissionCode, StaffRole } from '../src/types/rbac.types.ts'
+} from '@/shared/utils/staffFormatters'
+import type { PermissionCode, StaffRole } from '@/types/rbac.types'
 import { seedStaffTestWorkspace } from './fixtures/staffTestFixtures.ts'
 
 beforeEach(() => {

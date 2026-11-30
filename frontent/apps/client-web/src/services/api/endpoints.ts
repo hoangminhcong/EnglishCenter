@@ -3,6 +3,8 @@
  * Endpoint quản trị nội bộ thuộc riêng ứng dụng `apps/staff-web`.
  */
 export const API_ENDPOINTS = {
+  achievements: '/public/achievements',
+  centerInfo: '/public/center-info',
   courses: {
     publicList: '/public/courses',
     publicDetailBySlug: (slug: string) => `/public/courses/${encodeURIComponent(slug)}`,

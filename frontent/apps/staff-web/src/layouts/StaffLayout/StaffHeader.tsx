@@ -13,20 +13,16 @@ import {
   UserCog,
 } from 'lucide-react'
 import { getTodayIsoInVietnam } from '@english-center/utils'
-import { USE_STAFF_MOCK_API } from '@/services/api/apiConfig'
-import {
-  readAcademicOpsStore,
-  readAccountingOpsStore,
-  readTeacherOpsStore,
-} from '@/services/mock/operationsMockStore'
+import { academicApi } from '@/features/academic/services/academicApi'
+import { accountingApi } from '@/features/accounting/services/accountingApi'
+import { teacherApi } from '@/features/teacher/services/teacherApi'
 import { STAFF_ROLE_LABELS, hasPermission } from '@/services/permissions/permissions.config'
 import { useStaffAuth } from '@/features/auth/hooks/useStaffAuth'
 import { cmsApi } from '@/features/content/api/cmsApi'
 import { testAuthoringApi } from '@/features/learning/api/testAuthoringApi'
-import { readSalesMockStore } from '@/features/sales/services/salesApi'
-import { readCenterClassesStore } from '@/features/training/api/trainingApi'
+import { salesApi } from '@/features/sales/services/salesApi'
 import { ConfirmDialog } from '@/shared/feedback/ConfirmDialog'
-import { getInitials, toVietnamYmd } from '@/shared/utils/staffFormatters'
+import { getInitials } from '@/shared/utils/staffFormatters'
 
 interface StaffHeaderProps {
   collapsed: boolean
@@ -82,15 +78,15 @@ export function StaffHeader({
     }
   }, [])
 
-  const { data: visibleNotifications = [] } = useQuery({
+  const { data: visibleNotifications = [], isLoading, error } = useQuery({
     queryKey: ['staff', 'header-notifications', session?.user.id, session?.role],
-    enabled: Boolean(session && USE_STAFF_MOCK_API),
+    enabled: Boolean(session && notifOpen),
     queryFn: async (): Promise<HeaderNotificationItem[]> => {
       if (!session) return []
       const items: HeaderNotificationItem[] = []
       const todayYmd = getTodayIsoInVietnam()
 
-      if (hasPermission(session, 'tests.publish')) {
+      if (hasPermission(session, 'tests.view')) {
         const tests = await testAuthoringApi.listTests()
         const draftCount = tests.filter((t) => t.status === 'draft').length
         if (draftCount > 0) {
@@ -103,7 +99,7 @@ export function StaffHeader({
         }
       }
 
-      if (hasPermission(session, 'achievements.publish')) {
+      if (hasPermission(session, 'achievements.view')) {
         const achievements = await cmsApi.listAchievements()
         const pendingConsent = achievements.filter((a) => !a.publicConsentGranted).length
         if (pendingConsent > 0) {
@@ -116,14 +112,9 @@ export function StaffHeader({
         }
       }
 
-      if (hasPermission(session, 'sales.followups.view')) {
-        const salesStore = readSalesMockStore()
-        const dueFollowUps = salesStore.followUps.filter(
-          (f) =>
-            f.status === 'Scheduled' &&
-            f.assignedSaleId === session.user.id &&
-            toVietnamYmd(f.dueAt) <= todayYmd,
-        ).length
+      if (hasPermission(session, 'sales.dashboard.view')) {
+        const dashboard = await salesApi.getDashboardData({ period: 'today', todayYmdVn: todayYmd, nowIso: new Date().toISOString() })
+        const dueFollowUps = dashboard.kpis.followUpsDueOrOverdueToday
         if (dueFollowUps > 0) {
           items.push({
             id: 'ntf-sales-fup',
@@ -134,8 +125,8 @@ export function StaffHeader({
         }
       }
 
-      if (hasPermission(session, 'finance.payments.update')) {
-        const accStore = readAccountingOpsStore()
+      if (hasPermission(session, 'finance.transactions.view')) {
+        const accStore = await accountingApi.listTransactions()
         const pendingBank = accStore.transactions.filter(
           (t) => t.status === 'PendingVerification',
         ).length
@@ -149,11 +140,9 @@ export function StaffHeader({
         }
       }
 
-      if (hasPermission(session, 'sales.registrations.review')) {
-        const salesStore = readSalesMockStore()
-        const pendingRegs = salesStore.registrations.filter(
-          (r) => r.status === 'Submitted' || r.status === 'Reviewing',
-        ).length
+      if (hasPermission(session, 'academic.dashboard.view')) {
+        const dashboard = await academicApi.getDashboardData(todayYmd)
+        const pendingRegs = dashboard.kpis.pendingSalesRegistrationsCount
         if (pendingRegs > 0) {
           items.push({
             id: 'ntf-aca-regs',
@@ -164,9 +153,9 @@ export function StaffHeader({
         }
       }
 
-      if (hasPermission(session, 'student-status.manage')) {
-        const acaStore = readAcademicOpsStore()
-        const pendingReq = acaStore.academicRequests.filter(
+      if (hasPermission(session, 'student-status.view')) {
+        const requests = await academicApi.listAcademicRequests()
+        const pendingReq = requests.filter(
           (r) => r.status === 'Pending' || r.status === 'Reviewing',
         ).length
         if (pendingReq > 0) {
@@ -179,18 +168,9 @@ export function StaffHeader({
         }
       }
 
-      if (hasPermission(session, 'assignments.grade')) {
-        const teacherStore = readTeacherOpsStore()
-        const myClassIds = new Set(
-          readCenterClassesStore()
-            .filter((c) => c.teacherId === session.user.id)
-            .map((c) => c.id),
-        )
-        const ungraded = teacherStore.submissions.filter(
-          (s) =>
-            myClassIds.has(s.classId) &&
-            (s.status === 'Submitted' || s.status === 'LateSubmitted' || s.status === 'Grading'),
-        ).length
+      if (hasPermission(session, 'teacher.dashboard.view')) {
+        const dashboard = await teacherApi.getDashboardData(todayYmd)
+        const ungraded = dashboard.kpis.ungradedSubmissionsCount
         if (ungraded > 0) {
           items.push({
             id: 'ntf-tea-grade',
@@ -258,7 +238,6 @@ export function StaffHeader({
 
         {user && (
           <div className="flex items-center gap-2.5 sm:gap-3">
-            {visibleNotifications.length > 0 && (
               <div ref={notifRef} className="relative">
                 <button
                   type="button"
@@ -270,9 +249,9 @@ export function StaffHeader({
                   className="relative rounded-xl border border-[#DCEAF3] bg-white p-2 text-[#243B53] transition hover:bg-[#EAF6FD] hover:text-[#2878B8]"
                 >
                   <Bell className="h-4 w-4" />
-                  <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#F26522] text-[10px] font-extrabold text-white">
+                  {visibleNotifications.length > 0 && <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#F26522] text-[10px] font-extrabold text-white">
                     {visibleNotifications.length}
-                  </span>
+                  </span>}
                 </button>
 
                 {notifOpen && (
@@ -290,6 +269,9 @@ export function StaffHeader({
                       </button>
                     </div>
                     <div className="mt-2 space-y-2">
+                      {isLoading && <p role="status">Đang tải nhắc việc…</p>}
+                      {error && <p role="alert">{error.message}</p>}
+                      {!isLoading && !error && !visibleNotifications.length && <p>Chưa có nhắc việc.</p>}
                       {visibleNotifications.map((item) => (
                         <Link
                           key={item.id}
@@ -305,7 +287,6 @@ export function StaffHeader({
                   </div>
                 )}
               </div>
-            )}
 
             <div ref={accountMenuRef} className="relative">
               <button

@@ -1,39 +1,39 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
 import { mapTeacherToStudentAttendanceStatus } from '@english-center/contracts'
-import { branchApi } from '../src/features/about/api/branchApi.ts'
-import { courseApi } from '../src/features/courses/api/courseApi.ts'
-import { scheduleApi } from '../src/features/schedules/api/scheduleApi.ts'
+import { branchApi } from './fixtures/legacy/features/about/api/branchApi.ts'
+import { courseApi } from './fixtures/legacy/features/courses/api/courseApi.ts'
+import { scheduleApi } from './fixtures/legacy/features/schedules/api/scheduleApi.ts'
 import {
   computePortalWeightedGrades,
   resolveStudentAttendanceStatus,
-} from '../src/features/student-portal/model/studentPortal.schema.ts'
+} from '@/features/student-portal/model/studentPortal.schema'
 import {
   configureMockTuitionForTest,
   resetMockPortalForTest,
   studentPortalRepository,
-} from '../src/features/student-portal/repositories/studentPortal.repository.ts'
+} from './fixtures/legacy/features/student-portal/repositories/studentPortal.repository.ts'
 import {
   configureStudyZoneMockAdapter,
   resetStudyZoneMockAdapter,
   studyZoneApi,
-} from '../src/features/study-zone/api/studyZoneApi.ts'
-import { attemptApi } from '../src/features/test-online/api/attemptApi.ts'
-import { historyApi } from '../src/features/test-online/api/historyApi.ts'
+} from './fixtures/legacy/features/study-zone/api/studyZoneApi.ts'
+import { attemptApi } from './fixtures/legacy/features/test-online/api/attemptApi.ts'
+import { historyApi } from './fixtures/legacy/features/test-online/api/historyApi.ts'
 import {
   configureTestOnlineMockAdapter,
   resetTestOnlineMockAdapter,
   testApi,
-} from '../src/features/test-online/api/testApi.ts'
+} from './fixtures/legacy/features/test-online/api/testApi.ts'
 import {
   ATTEMPTS_STORAGE_KEY,
   RESULTS_STORAGE_KEY,
   attemptStorageService,
-} from '../src/features/test-online/services/attemptService.ts'
+} from './fixtures/legacy/features/test-online/services/attemptService.ts'
 import {
   DEFAULT_TOEIC_SCORE_CONVERSION_TABLE,
   gradeTestAttempt,
-} from '../src/features/test-online/services/scoringService.ts'
+} from './fixtures/legacy/features/test-online/services/scoringService.ts'
 import {
   buildRealUserHistoryFixture,
   fixtureStudentTuitionOverview,

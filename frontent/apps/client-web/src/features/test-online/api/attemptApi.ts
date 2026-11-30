@@ -1,12 +1,7 @@
-import { USE_MOCK_API } from '@/services/api/apiConfig'
 import { API_ENDPOINTS } from '@/services/api/endpoints'
 import { ApiClientError, httpClient } from '@/services/api/httpClient'
-import { mockDelay } from '@/services/api/mockUtils'
 import { queryClient } from '@/services/api/queryClient'
 import { CLIENT_QUERY_KEYS } from '@/services/api/queryKeys'
-import { authSessionStore } from '@/features/auth/services/authService'
-import { getMockTestAnswerKeys, testApi } from '@/features/test-online/api/testApi'
-import { attemptStorageService } from '@/features/test-online/services/attemptService'
 import type {
   AudioPlaybackStatus,
   StartAttemptPayload,
@@ -14,12 +9,6 @@ import type {
   TestAttemptResult,
   ToeicPartNumber,
 } from '@/features/test-online/types/test.types'
-
-function isAttemptOwnedByCurrentUser(attempt: TestAttempt): boolean {
-  const currentUserId = authSessionStore.getCurrentUser()?.id ?? 'guest'
-  const ownerId = attempt.studentId ?? 'guest'
-  return ownerId === currentUserId
-}
 
 function invalidateTestOnlineQueries() {
   void queryClient.invalidateQueries({ queryKey: CLIENT_QUERY_KEYS.testOnline.all })
@@ -31,73 +20,38 @@ export const attemptApi = {
    */
   async findInProgressAttemptByTestSlug(
     testSlug: string,
-    studentId?: string,
+    _studentId?: string,
   ): Promise<TestAttempt | null> {
-    if (!USE_MOCK_API) {
-      try {
-        return await httpClient.get<TestAttempt | null>(
-          API_ENDPOINTS.testOnline.inProgressByTestSlug,
-          { testSlug },
-        )
-      } catch (err) {
-        if (err instanceof ApiClientError && (err.status === 404 || err.status === 401)) {
-          return null
-        }
-        throw err
+    try {
+      return await httpClient.get<TestAttempt | null>(
+        API_ENDPOINTS.testOnline.inProgressByTestSlug,
+        { testSlug },
+      )
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 404) {
+        return null
       }
+      throw err
     }
-    const map = attemptStorageService.getAllAttemptsMap()
-    const effectiveStudentId = studentId ?? 'guest'
-    const candidates = Object.values(map)
-      .filter((att) => {
-        if (att.testSlug !== testSlug || att.status !== 'in_progress') return false
-        const owner = att.studentId ?? 'guest'
-        return owner === effectiveStudentId
-      })
-      .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
-    return candidates[0] ?? null
   },
 
   /**
    * Hủy/bỏ lượt thi đang làm dở khi học viên chọn "HỦY" trong hộp thoại tiếp tục bài thi.
    */
   async discardInProgressAttempt(attemptId: string): Promise<void> {
-    if (!USE_MOCK_API) {
-      await httpClient.post(API_ENDPOINTS.testOnline.discardAttempt(attemptId), {})
-      invalidateTestOnlineQueries()
-      return
-    }
-    const existing = attemptStorageService.getAttemptById(attemptId)
-    if (!existing || existing.status !== 'in_progress') return
-    attemptStorageService.saveAttempt({
-      ...existing,
-      status: 'expired',
-      submittedAt: new Date().toISOString(),
-    })
+    await httpClient.post(API_ENDPOINTS.testOnline.discardAttempt(attemptId), {})
     invalidateTestOnlineQueries()
+    return
   },
 
   /**
    * Khởi tạo một lượt thi mới (tạo Attempt ID mới, ghi nhận startedAt & deadlineAt).
    */
   async startAttempt(payload: StartAttemptPayload): Promise<TestAttempt> {
-    if (!USE_MOCK_API) {
-      const created = await httpClient.post<TestAttempt>(
-        API_ENDPOINTS.testOnline.startAttempt,
-        payload,
-      )
-      invalidateTestOnlineQueries()
-      return created
-    }
-    await mockDelay(40)
-    const byId = payload.testId ? await testApi.getTestById(payload.testId) : null
-    const candidate =
-      byId ?? (payload.testSlug ? await testApi.getTestBySlug(payload.testSlug) : null)
-    const test = candidate && candidate.status === 'published' ? candidate : null
-    if (!test) {
-      throw new Error('Không tìm thấy đề thi hợp lệ để bắt đầu lượt thi.')
-    }
-    const created = attemptStorageService.createNewAttempt(test, payload)
+    const created = await httpClient.post<TestAttempt>(
+      API_ENDPOINTS.testOnline.startAttempt,
+      payload,
+    )
     invalidateTestOnlineQueries()
     return created
   },
@@ -106,20 +60,14 @@ export const attemptApi = {
    * Lấy thông tin lượt thi đang diễn ra hoặc đã hoàn thành theo Attempt ID.
    */
   async getAttemptById(attemptId: string): Promise<TestAttempt | null> {
-    if (!USE_MOCK_API) {
-      try {
-        return await httpClient.get<TestAttempt>(API_ENDPOINTS.testOnline.attemptDetail(attemptId))
-      } catch (err) {
-        if (err instanceof ApiClientError && (err.status === 404 || err.status === 403)) {
-          return null
-        }
-        throw err
+    try {
+      return await httpClient.get<TestAttempt>(API_ENDPOINTS.testOnline.attemptDetail(attemptId))
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 404) {
+        return null
       }
+      throw err
     }
-    await mockDelay(60)
-    const found = attemptStorageService.getAttemptById(attemptId)
-    if (!found || !isAttemptOwnedByCurrentUser(found)) return null
-    return found
   },
 
   /**
@@ -141,37 +89,7 @@ export const attemptApi = {
       >
     >,
   ): Promise<TestAttempt> {
-    if (!USE_MOCK_API) {
-      return httpClient.patch<TestAttempt>(API_ENDPOINTS.testOnline.saveProgress(attemptId), patch)
-    }
-
-    const current = attemptStorageService.getAttemptById(attemptId)
-    if (!current) {
-      throw new Error('Không tìm thấy lượt thi.')
-    }
-    if (current.status !== 'in_progress') {
-      return current
-    }
-
-    let nextDeadlineAt = current.deadlineAt
-    if (patch.currentStage === 'questions' && current.timerPausedAt) {
-      const pausedMs = Math.max(0, Date.now() - new Date(current.timerPausedAt).getTime())
-      nextDeadlineAt = new Date(new Date(current.deadlineAt).getTime() + pausedMs).toISOString()
-    }
-
-    const updated: TestAttempt = {
-      ...current,
-      ...patch,
-      answers: { ...current.answers, ...patch.answers },
-      deadlineAt: nextDeadlineAt,
-      timerPausedAt:
-        patch.currentStage === 'part_intro'
-          ? (current.timerPausedAt ?? new Date().toISOString())
-          : patch.currentStage === 'questions'
-            ? undefined
-            : current.timerPausedAt,
-    }
-    return attemptStorageService.saveAttempt(updated)
+    return httpClient.patch<TestAttempt>(API_ENDPOINTS.testOnline.saveProgress(attemptId), patch)
   },
 
   /**
@@ -182,13 +100,10 @@ export const attemptApi = {
     audioGroupId: string,
     status: AudioPlaybackStatus,
   ): Promise<TestAttempt | null> {
-    if (!USE_MOCK_API) {
-      return httpClient.patch<TestAttempt>(API_ENDPOINTS.testOnline.saveProgress(attemptId), {
-        audioGroupId,
-        status,
-      })
-    }
-    return attemptStorageService.updateAudioGroupStatus(attemptId, audioGroupId, status)
+    return httpClient.patch<TestAttempt>(API_ENDPOINTS.testOnline.saveProgress(attemptId), {
+      audioGroupId,
+      status,
+    })
   },
 
   /**
@@ -199,40 +114,11 @@ export const attemptApi = {
     partNumber: ToeicPartNumber,
     firstQuestionId?: string,
   ): Promise<TestAttempt> {
-    if (!USE_MOCK_API) {
-      return httpClient.patch<TestAttempt>(API_ENDPOINTS.testOnline.saveProgress(attemptId), {
-        action: 'confirm_part_intro',
-        partNumber,
-        firstQuestionId,
-      })
-    }
-
-    const current = attemptStorageService.getAttemptById(attemptId)
-    if (!current) {
-      throw new Error('Không tìm thấy lượt thi.')
-    }
-    if (current.status !== 'in_progress') {
-      return current
-    }
-
-    let nextDeadlineAt = current.deadlineAt
-    if (current.timerPausedAt) {
-      const pausedMs = Math.max(0, Date.now() - new Date(current.timerPausedAt).getTime())
-      nextDeadlineAt = new Date(new Date(current.deadlineAt).getTime() + pausedMs).toISOString()
-    }
-
-    const nextIntroduced = Array.from(new Set([...current.introducedParts, partNumber]))
-    const updated: TestAttempt = {
-      ...current,
-      deadlineAt: nextDeadlineAt,
-      timerPausedAt: undefined,
-      introducedParts: nextIntroduced,
-      currentPartNumber: partNumber,
-      currentStage: 'questions',
-      currentQuestionId: firstQuestionId ?? current.currentQuestionId,
-      listeningJustCompletedNotice: false,
-    }
-    return attemptStorageService.saveAttempt(updated)
+    return httpClient.patch<TestAttempt>(API_ENDPOINTS.testOnline.saveProgress(attemptId), {
+      action: 'confirm_part_intro',
+      partNumber,
+      firstQuestionId,
+    })
   },
 
   /**
@@ -242,30 +128,9 @@ export const attemptApi = {
     attemptId: string,
     reason: 'submitted' | 'expired' = 'submitted',
   ): Promise<TestAttemptResult> {
-    if (!USE_MOCK_API) {
-      const result = await httpClient.post<TestAttemptResult>(
-        API_ENDPOINTS.testOnline.submitAttempt(attemptId),
-        { reason },
-      )
-      invalidateTestOnlineQueries()
-      return result
-    }
-    await mockDelay(80)
-    const attempt = attemptStorageService.getAttemptById(attemptId)
-    if (!attempt) {
-      throw new Error('Không tìm thấy lượt thi cần nộp.')
-    }
-    const test =
-      (await testApi.getTestById(attempt.testId)) ??
-      (await testApi.getTestBySlug(attempt.testSlug))
-    if (!test) {
-      throw new Error('Không tìm thấy dữ liệu đề thi để chấm điểm.')
-    }
-    const result = attemptStorageService.finalizeAttempt(
-      test,
-      attemptId,
-      reason,
-      getMockTestAnswerKeys(),
+    const result = await httpClient.post<TestAttemptResult>(
+      API_ENDPOINTS.testOnline.submitAttempt(attemptId),
+      { reason },
     )
     invalidateTestOnlineQueries()
     return result
@@ -275,21 +140,15 @@ export const attemptApi = {
    * Lấy kết quả chấm điểm chi tiết của một lượt thi.
    */
   async getAttemptResult(attemptId: string): Promise<TestAttemptResult | null> {
-    if (!USE_MOCK_API) {
-      try {
-        return await httpClient.get<TestAttemptResult>(
-          API_ENDPOINTS.testOnline.attemptResult(attemptId),
-        )
-      } catch (err) {
-        if (err instanceof ApiClientError && (err.status === 404 || err.status === 403)) {
-          return null
-        }
-        throw err
+    try {
+      return await httpClient.get<TestAttemptResult>(
+        API_ENDPOINTS.testOnline.attemptResult(attemptId),
+      )
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 404) {
+        return null
       }
+      throw err
     }
-    await mockDelay(80)
-    const attempt = attemptStorageService.getAttemptById(attemptId)
-    if (!attempt || !isAttemptOwnedByCurrentUser(attempt)) return null
-    return attemptStorageService.getResultByAttemptId(attemptId)
   },
 }

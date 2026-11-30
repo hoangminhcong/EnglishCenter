@@ -5,7 +5,7 @@ import ImageBox from '@/components/ui/ImageBox'
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/components/ui/StateViews'
 import { formatJobDeadlineLabel } from '@/features/about/api/careerApi'
 import { useCareerDetail } from '@/features/about/hooks/useAboutData'
-import { centerInfo } from '@/config/center-info'
+import { useCenterInfo } from '@/hooks/useCenterInfo'
 
 function Section({ title, items }: { title: string; items: string[] }) {
   if (!items || items.length === 0) return null
@@ -23,11 +23,12 @@ function Section({ title, items }: { title: string; items: string[] }) {
 }
 
 export default function CareerDetailPage() {
+  const { data: centerInfo } = useCenterInfo()
   const { id = '' } = useParams()
   const { data: job, loading, error, retry } = useCareerDetail(id)
 
   const isJobClosed = job?.status === 'closed'
-  const contactEmail = centerInfo.email.trim()
+  const contactEmail = (centerInfo?.email ?? '').trim()
   const applyMailtoHref =
     job && !isJobClosed && contactEmail
       ? `mailto:${contactEmail}?subject=${encodeURIComponent(`Ứng tuyển: ${job.title}`)}`
