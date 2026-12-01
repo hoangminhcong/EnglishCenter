@@ -14,6 +14,7 @@ let server: Server;
 let base: string;
 const courses = '/staff/courses';
 const publicCourses = '/public/courses';
+const combos = '/staff/course-combos';
 const policies = '/staff/tuition-policies';
 
 before(async () => {
@@ -45,6 +46,9 @@ test('staff catalog routes require a session and featured accepts literal boolea
     for (const [method, suffix] of [['GET',''], ['GET','/lookup'], ['POST',''], ['PUT','/id'], ['PATCH','/id/status']]) {
       assert.equal((await request(path + suffix, method)).status, 401);
     }
+  }
+  for (const [method, path] of [['GET', combos], ['GET', combos + '/id'], ['POST', combos], ['PUT', combos + '/id']]) {
+    assert.equal((await request(path, method)).status, 401);
   }
   const invalid = await request(publicCourses + '?featured=yes');
   assert.equal(invalid.status, 422);
@@ -95,6 +99,37 @@ test('course publication, effective pricing and shared lookups use the same cata
       discountProgramName:'Ưu đãi', discountPercent:50, discountFixedVnd:1,
       effectiveFrom:'2000-01-01', effectiveTo:null, status:'active', applicabilityNote:'Đóng trọn gói',
       changeReason:'Giá ban đầu', changedBy:'Untrusted', netTuitionVnd:999999 };
+    await t.test('combo templates persist ordered courses and independent prices across edits', async () => {
+      const second = await api(courses, 'POST', { ...course, code: 'combo-' + key, slug: 'combo-' + key, minEntryScore: 350 });
+      assert.equal(second.status, 201);
+      const ids = [courseId, second.data.id];
+      const input = { name: 'Combo A ' + key, tuitionVnd: 3686000, isActive: true, courseIds: ids };
+      const other = { ...input, name: 'Combo B ' + key, tuitionVnd: 5000000 };
+      const a = await api(combos, 'POST', input);
+      const b = await api(combos, 'POST', other);
+      assert.equal(a.status, 201);
+      assert.equal(b.status, 201);
+      const url = combos + '/' + a.data.id;
+      assert.deepEqual(a.data.items.map((item: { position: number }) => item.position), [1, 2]);
+      assert.equal(a.data.items[1].minEntryScore, 350);
+      assert.equal((await api(combos, 'POST', { ...input, name: input.name.toUpperCase() })).status, 409);
+      for (const invalid of [{ courseIds: [] }, { courseIds: [courseId] }, { courseIds: [courseId, courseId] },
+        { tuitionVnd: -1 }, { tuitionVnd: 1.5 }, { name: ' ' }]) {
+        assert.equal((await api(url, 'PUT', { ...input, ...invalid })).status, 422);
+      }
+      assert.equal((await api(url, 'PUT', { ...input, tuitionVnd: 0, courseIds: [courseId, randomUUID()] })).status, 400);
+      assert.deepEqual((await api(url)).data, a.data);
+      const changed = { ...input, tuitionVnd: 0, isActive: false, courseIds: [...ids].reverse() };
+      const updated = await api(url, 'PUT', changed);
+      assert.equal(updated.status, 200);
+      assert.equal(updated.data.isActive, false);
+      assert.equal(updated.data.tuitionVnd, 0);
+      assert.deepEqual(updated.data.items.map((item: { courseId: string }) => item.courseId), changed.courseIds);
+      assert.ok(refIds((await api(combos)).data).includes(a.data.id));
+      assert.deepEqual((await api(url)).data, updated.data);
+      assert.deepEqual((await api(combos + '/' + b.data.id)).data, b.data);
+      assert.equal((await api(combos + '/' + randomUUID())).status, 404);
+    });
     await t.test('staff can create, update and reload independent TOEIC thresholds', async () => {
       assert.equal(created.data.minEntryScore, null);
       assert.equal(created.data.passingScore, null);
@@ -204,6 +239,8 @@ test('course publication, effective pricing and shared lookups use the same cata
         assert.equal((await api(detail+'/status','PATCH',{status:'archived'})).status,403);
       }
       await pool.query(`UPDATE user_role_assignments SET role_id=(SELECT id FROM roles WHERE code='ADMIN'),scope_type='BRANCH' WHERE user_id=$1`,[userId]);
+      assert.equal((await api(combos)).status, 403);
+      assert.equal((await api(combos, 'POST', {})).status, 403);
       assert.equal((await api(courses,'POST',course)).status,403);
       assert.equal((await api(policies,'POST',policy)).status,403);
       await pool.query('UPDATE course_catalogs SET deleted_at=now() WHERE id=$1',[courseId]);
@@ -214,6 +251,9 @@ test('course publication, effective pricing and shared lookups use the same cata
     await inTransaction(async db => {
       await db.query(`DELETE FROM tuition_policy_history WHERE policy_id IN (SELECT id FROM tuition_policies WHERE created_by_user_id=$1)`,[userId]);
       await db.query('DELETE FROM tuition_policies WHERE created_by_user_id=$1',[userId]);
+      const comboNames = ['Combo A ' + key, 'Combo B ' + key];
+      await db.query('DELETE FROM course_combo_items WHERE combo_id IN (SELECT id FROM course_combos WHERE name=ANY($1))', [comboNames]);
+      await db.query('DELETE FROM course_combos WHERE name=ANY($1)', [comboNames]);
       await db.query('DELETE FROM course_catalogs WHERE milestone_id=$1',[milestone]);
       await db.query('DELETE FROM toeic_milestones WHERE id=$1',[milestone]);
       await db.query('DELETE FROM auth_sessions WHERE user_id=$1',[userId]);

@@ -385,6 +385,104 @@ paths:
         '409': {$ref: '#/components/responses/ConflictError'}
         '422': {$ref: '#/components/responses/ValidationError'}
         '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/course-combos:
+    get:
+      tags: [StaffCatalog]
+      summary: Danh mục combo và thứ tự từng khóa
+      x-backend-status: implemented
+      security: [{cookieAuth: []}, {bearerAuth: []}]
+      x-permissions-any: [courses.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {type: array, items: {$ref: '#/components/schemas/CourseCombo'}}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+    post:
+      tags: [StaffCatalog]
+      summary: Tạo combo mẫu
+      x-backend-status: implemented
+      security: [{cookieAuth: []}, {bearerAuth: []}]
+      x-permissions-any: [courses.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ComboInput'}
+      responses:
+        '201':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/CourseCombo'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /staff/course-combos/{id}:
+    parameters:
+    - {in: path, name: id, required: true, schema: {type: string}}
+    get:
+      tags: [StaffCatalog]
+      summary: Xem chi tiết combo
+      x-backend-status: implemented
+      security: [{cookieAuth: []}, {bearerAuth: []}]
+      x-permissions-any: [courses.view]
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/CourseCombo'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+    put:
+      tags: [StaffCatalog]
+      summary: Cập nhật học phí và thứ tự khóa của combo
+      x-backend-status: implemented
+      security: [{cookieAuth: []}, {bearerAuth: []}]
+      x-permissions-any: [courses.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ComboInput'}
+      responses:
+        '200':
+          description: Thành công.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, const: true}
+                  data: {$ref: '#/components/schemas/CourseCombo'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
 components:
   securitySchemes:
     cookieAuth:
@@ -462,6 +560,33 @@ components:
             success: false
             error: {code: INTERNAL_SERVER_ERROR, message: Máy chủ không hoàn thành được yêu cầu.}
   schemas:
+    ComboInput:
+      type: object
+      required: [name, tuitionVnd, isActive, courseIds]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        tuitionVnd: {type: integer, minimum: 0, maximum: 9007199254740991}
+        isActive: {type: boolean}
+        courseIds: {type: array, minItems: 2, uniqueItems: true, items: {type: string, format: uuid}}
+    CourseCombo:
+      type: object
+      required: [id, name, tuitionVnd, isActive, items]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        tuitionVnd: {type: integer}
+        isActive: {type: boolean}
+        items:
+          type: array
+          items:
+            type: object
+            required: [position, courseId, code, name, minEntryScore]
+            properties:
+              position: {type: integer, minimum: 1}
+              courseId: {type: string, format: uuid}
+              code: {type: string}
+              name: {type: string}
+              minEntryScore: {type: [integer, 'null']}
     ApiErrorResponse:
       type: object
       required: [success, error]

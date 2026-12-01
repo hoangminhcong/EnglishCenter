@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authRouter } from '../modules/auth/auth.route.js';
 import { branchesRouter } from '../modules/branches/branches.route.ts';
+import { courseCombosRouter } from '../modules/course-combos/course-combos.route.ts';
 import { coursesRouter } from '../modules/courses/courses.route.ts';
 import { cmsRouter } from '../modules/cms/cms.route.ts';
 import { materialsRouter } from '../modules/learning-materials/learning-materials.route.ts';
@@ -35,6 +36,7 @@ router.use(studyZoneRouter);
 router.use('/staff/learning/tests', testAuthoringRouter);
 router.use('/public', testOnlineRouter);
 router.use(coursesRouter);
+router.use('/staff/course-combos', courseCombosRouter);
 router.use('/staff/tuition-policies', tuitionRouter);
 router.use('/staff/config/toeic', toeicConfigRouter);
 router.use(classesRouter);

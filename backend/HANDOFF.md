@@ -2,13 +2,15 @@
 
 ## 1. Phiên vừa rồi
 
-- **Yêu cầu** — Cấu hình điểm đầu vào tối thiểu và điểm đầu ra TOEIC Listening & Reading cho từng khóa học, dùng thang điểm nguyên từ 0 đến 990.
-- **Công việc đã làm** — Bổ sung hai trường vào API quản trị tạo, sửa và đọc danh sách khóa học, tài liệu API, form quản trị, danh sách và chi tiết khóa. Bổ sung trường hợp kiểm thử vào `tests/modules/courses-tuition.test.ts`. Khi sửa bằng client cũ, các trường điểm bị bỏ qua trong request giữ nguyên giá trị đã lưu.
-- **Thay đổi DB** — Migration `019_course_score_thresholds.sql` bổ sung hai cột `min_entry_score` và `passing_score` cho `course_catalogs`. Khóa có từ trước mang giá trị NULL cho đến khi được cấu hình.
-- **Kết quả kiểm chứng** — Backend qua typecheck và 130/130 kiểm thử trên PostgreSQL riêng. Staff web build và các bộ test thành công. Đã kiểm tra trên Chrome việc sửa khóa cũ thành 350/600, tạo khóa mới với 400/650 và tải lại cả hai trường hợp.
-- **Việc cần người dùng làm** — Khi triển khai vào DB đang dùng, chạy `npm run db:migrate` từ thư mục `backend`. Vào danh mục khóa học để nhập ngưỡng cho các khóa cũ.
+- **Yêu cầu** — Quản lý combo mẫu có tên, học phí VND và thứ tự các khóa. Một khóa có thể dùng ở nhiều combo.
+- **Công việc đã làm** — Bổ sung GET danh sách, GET chi tiết, POST và PUT cho `/api/v1/staff/course-combos`, cập nhật tài liệu API và tab Combo khóa học ở cổng nhân sự. Khi lưu, backend cập nhật combo và toàn bộ thứ tự trong một giao dịch.
+- **Thay đổi DB** — Migration `020_course_combos.sql` tạo `course_combos` và `course_combo_items` trên database hiện có. Đã áp dụng vào DB của dat1 và DB demo cục bộ.
+- **Kết quả kiểm chứng** — Typecheck backend, 131/131 kiểm thử PostgreSQL, build và bộ test staff web đều thành công. Trên Chrome đã kiểm tra tạo combo, chặn một khóa hoặc khóa lặp, sửa học phí, sắp lại thứ tự, ngừng dùng và tải lại.
+- **Việc cần người dùng làm** — Vào `/courses?tab=combos` để test. DB chính có một khóa tại thời điểm bàn giao, cần thêm một khóa để tạo combo đầu tiên.
 
 ## 2. Các điểm đang mở
+
+- Khi triển khai đăng ký qua Sale, lưu riêng học phí và thứ tự các khóa từ combo mẫu vào hồ sơ tại thời điểm đăng ký.
 
 - Bước 07 đã có API tiếp nhận khách web. Lead mới lưu được với `assigned_sale_id` trống và có thể được giao cho Sales bằng API cập nhật. Quy tắc tự động chia khách theo cơ sở hay phân công thủ công đang chờ người dùng chọn.
 - Học liệu bước 13 chỉ hiện trên website khi thuộc phạm vi `public_web`, chuyên mục L&R hoặc review đề, trạng thái published và tệp ready. Quyền tải tệp bên ngoài hệ thống do nơi lưu trữ quản lý. Những giá trị cũ `ZIP`, `ARTICLE` và `BY_GROUP` được giữ trong cơ sở dữ liệu và nằm ngoài hợp đồng màn hình quản trị bước 13.
