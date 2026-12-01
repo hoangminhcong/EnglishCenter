@@ -106,7 +106,7 @@ paths:
       tags: [StaffCatalog]
       summary: Liệt kê chương trình đào tạo
       operationId: staffCatalogListCourses
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/courses/api/coursesApi.ts:135 (listCourses)']
       security:
       - cookieAuth: []
@@ -133,7 +133,7 @@ paths:
       tags: [StaffCatalog]
       summary: Tạo chương trình đào tạo
       operationId: staffCatalogUpsertCourseCreate
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/courses/api/coursesApi.ts:175 (upsertCourse)']
       security:
       - cookieAuth: []
@@ -173,7 +173,7 @@ paths:
       tags: [StaffCatalog]
       summary: Cập nhật chương trình đào tạo
       operationId: staffCatalogUpsertCourseUpdate
-      x-backend-status: planned
+      x-backend-status: implemented
       x-frontend: ['frontent/apps/staff-web/src/features/courses/api/coursesApi.ts:170 (upsertCourse)']
       security:
       - cookieAuth: []
@@ -683,6 +683,8 @@ components:
       - isFeatured
       - displayOrder
       - updatedAt
+      - minEntryScore
+      - passingScore
       properties:
         id: {type: string}
         slug: {type: string}
@@ -692,6 +694,8 @@ components:
         scheduleSubtitle: {type: string}
         milestoneId: {type: string}
         targetScoreLabel: {type: string}
+        minEntryScore: {type: [integer, 'null'], minimum: 0, maximum: 990}
+        passingScore: {type: [integer, 'null'], minimum: 0, maximum: 990}
         level: {type: string}
         duration: {type: string}
         sessionsCount: {type: number}
@@ -774,6 +778,7 @@ components:
       type: string
       enum: [draft, archived, active, expired]
     UpsertCourseInput:
+      description: Ngưỡng điểm dùng tổng TOEIC Listening & Reading. Khi cập nhật, bỏ qua trường để giữ giá trị đang lưu hoặc gửi null để bỏ cấu hình ngưỡng đó.
       type: object
       required:
       - slug
@@ -802,6 +807,8 @@ components:
         scheduleSubtitle: {type: string}
         milestoneId: {type: string}
         targetScoreLabel: {type: string}
+        minEntryScore: {type: [integer, 'null'], minimum: 0, maximum: 990}
+        passingScore: {type: [integer, 'null'], minimum: 0, maximum: 990}
         level: {type: string}
         duration: {type: string}
         sessionsCount: {type: number}

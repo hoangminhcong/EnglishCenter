@@ -2,11 +2,11 @@
 
 ## 1. Phiên vừa rồi
 
-- **Yêu cầu** — Hoàn thành ba API bước 17 cho cổng học viên, dashboard nhân sự và báo cáo. Học viên chỉ đọc dữ liệu của chính mình và nhận 200 trước khi có ghi danh. Báo cáo dùng dữ liệu nghiệp vụ theo phạm vi cấp quyền và kỳ báo cáo.
-- **Công việc đã làm** — Thêm `student-portal`, `reporting` và gắn router. Dùng chung truy vấn ghi danh với Giáo vụ và giao dịch đọc với Kế toán. Biểu đồ tháng trả sáu điểm theo adapter hiện hành. Kỳ `3m` hoặc `6m` áp dụng cho KPI theo kỳ, chuyên cần và lượt thi. Thêm `reporting.test.ts` và mở rộng kiểm thử Auth, Giáo vụ, Giảng dạy.
-- **Thay đổi DB** — Tái sử dụng bảng và view hiện có đến migration 018. Bước 17 không cần migration mới.
-- **Kết quả kiểm chứng** — `npm run typecheck`, `npm run build` và toàn bộ `npm test` thành công. PostgreSQL tạm chạy 129/129 kiểm thử, gồm cả kiểm tra đồng bộ schema và các luồng liên phân hệ. Đã đối chiếu phản hồi với adapter web hiện hành.
-- **Việc cần người dùng làm** — Môi trường triển khai dùng cơ sở dữ liệu đã áp dụng migration đến 018.
+- **Yêu cầu** — Cấu hình điểm đầu vào tối thiểu và điểm đầu ra TOEIC Listening & Reading cho từng khóa học, dùng thang điểm nguyên từ 0 đến 990.
+- **Công việc đã làm** — Bổ sung hai trường vào API quản trị tạo, sửa và đọc danh sách khóa học, tài liệu API, form quản trị, danh sách và chi tiết khóa. Bổ sung trường hợp kiểm thử vào `tests/modules/courses-tuition.test.ts`. Khi sửa bằng client cũ, các trường điểm bị bỏ qua trong request giữ nguyên giá trị đã lưu.
+- **Thay đổi DB** — Migration `019_course_score_thresholds.sql` bổ sung hai cột `min_entry_score` và `passing_score` cho `course_catalogs`. Khóa có từ trước mang giá trị NULL cho đến khi được cấu hình.
+- **Kết quả kiểm chứng** — Backend qua typecheck và 130/130 kiểm thử trên PostgreSQL riêng. Staff web build và các bộ test thành công. Đã kiểm tra trên Chrome việc sửa khóa cũ thành 350/600, tạo khóa mới với 400/650 và tải lại cả hai trường hợp.
+- **Việc cần người dùng làm** — Khi triển khai vào DB đang dùng, chạy `npm run db:migrate` từ thư mục `backend`. Vào danh mục khóa học để nhập ngưỡng cho các khóa cũ.
 
 ## 2. Các điểm đang mở
 

@@ -95,6 +95,34 @@ test('course publication, effective pricing and shared lookups use the same cata
       discountProgramName:'Ưu đãi', discountPercent:50, discountFixedVnd:1,
       effectiveFrom:'2000-01-01', effectiveTo:null, status:'active', applicabilityNote:'Đóng trọn gói',
       changeReason:'Giá ban đầu', changedBy:'Untrusted', netTuitionVnd:999999 };
+    await t.test('staff can create, update and reload independent TOEIC thresholds', async () => {
+      assert.equal(created.data.minEntryScore, null);
+      assert.equal(created.data.passingScore, null);
+      const another = await api(courses, 'POST', { ...course, code: 'new-' + key, slug: 'new-' + key,
+        minEntryScore: 0, passingScore: 990 });
+      assert.equal(another.status, 201);
+      assert.equal(another.data.minEntryScore, 0);
+      assert.equal(another.data.passingScore, 990);
+
+      const saved = await api(detail, 'PUT', { ...course, minEntryScore: 350, passingScore: 600 });
+      assert.equal(saved.status, 200);
+      assert.equal(saved.data.minEntryScore, 350);
+      assert.equal(saved.data.passingScore, 600);
+      const legacyEdit = await api(detail, 'PUT', course);
+      assert.equal(legacyEdit.status, 200);
+      const rows = await api(courses);
+      const reloaded = rows.data.find((item: {id: string}) => item.id === courseId);
+      assert.equal(reloaded.minEntryScore, 350);
+      assert.equal(reloaded.passingScore, 600);
+      for (const invalid of [{ minEntryScore: -1 }, { passingScore: 991 }, { minEntryScore: 1.5 }, { passingScore: '600' }]) {
+        assert.equal((await api(detail, 'PUT', { ...course, ...invalid })).status, 422);
+        assert.equal((await api(courses, 'POST', { ...course, ...invalid })).status, 422);
+      }
+      const cleared = await api(detail, 'PUT', { ...course, minEntryScore: null });
+      assert.equal(cleared.status, 200);
+      assert.equal(cleared.data.minEntryScore, null);
+      assert.equal(cleared.data.passingScore, 600);
+    });
     await t.test('public listing and slug detail share visibility, order, alias fields and CMS content', async () => {
       assert.equal(created.data.code, course.code.toUpperCase());
       assert.equal((await request(page)).status, 404);

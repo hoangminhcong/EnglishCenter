@@ -236,6 +236,8 @@ export function CoursesPage() {
       scheduleSubtitle: course.scheduleSubtitle,
       milestoneId: course.milestoneId,
       targetScoreLabel: course.targetScoreLabel,
+      minEntryScore: course.minEntryScore,
+      passingScore: course.passingScore,
       level: course.level,
       duration: course.duration,
       sessionsCount: course.sessionsCount,
@@ -258,6 +260,15 @@ export function CoursesPage() {
     }
     if (!isValidSlug(cleanSlug)) {
       setFormError('Slug chỉ được chứa chữ thường không dấu (a–z), chữ số (0–9) và dấu gạch ngang (-).')
+      return
+    }
+    const scores = [formState.minEntryScore, formState.passingScore]
+    if (!formState.id && scores.some((score) => score == null)) {
+      setFormError('Nhập đủ điểm đầu vào tối thiểu và điểm đầu ra cho khóa mới.')
+      return
+    }
+    if (scores.some((score) => score != null && (!Number.isInteger(score) || score < 0 || score > 990))) {
+      setFormError('Ngưỡng điểm TOEIC phải là số nguyên từ 0 đến 990.')
       return
     }
     if (formState.sessionsCount < 1) {
@@ -400,6 +411,8 @@ export function CoursesPage() {
                         <div className="flex flex-col items-start gap-1">
                           <Badge tone="info">{course.targetScoreLabel}</Badge>
                           <p className="text-xs text-[#64748B]">{course.level}</p>
+                          <p className="text-xs">Đầu vào: {course.minEntryScore ?? 'Chưa cấu hình'}</p>
+                          <p className="text-xs">Đầu ra: {course.passingScore ?? 'Chưa cấu hình'}</p>
                         </div>
                       </DataTableCell>
                       <DataTableCell className="whitespace-nowrap">
@@ -500,6 +513,8 @@ export function CoursesPage() {
                 <span className="text-[#64748B]">Mốc đầu ra chuẩn:</span>{' '}
                 <strong>{detailTarget.targetScoreLabel}</strong>
               </p>
+              <p>Điểm đầu vào tối thiểu: <strong>{detailTarget.minEntryScore ?? 'Chưa cấu hình'}</strong></p>
+              <p>Điểm đầu ra: <strong>{detailTarget.passingScore ?? 'Chưa cấu hình'}</strong></p>
               <p>
                 <span className="text-[#64748B]">Tiêu đề lịch khai giảng:</span>{' '}
                 <strong>
@@ -605,6 +620,27 @@ export function CoursesPage() {
               onChange={(e) => setFormState((prev) => ({ ...prev, level: e.target.value }))}
               placeholder="VD: Trung cấp (350 → 450+)"
             />
+            {([
+              ['minEntryScore', 'Điểm đầu vào tối thiểu'],
+              ['passingScore', 'Điểm đầu ra'],
+            ] as const).map(([field, label]) => (
+              <InputField
+                key={field}
+                id={`cf-${field}`}
+                label={label}
+                type="number"
+                min={0}
+                max={990}
+                step={1}
+                required={!formState.id}
+                placeholder="0–990"
+                value={formState[field] ?? ''}
+                onChange={(e) => {
+                  const value = e.currentTarget.valueAsNumber
+                  setFormState((prev) => ({ ...prev, [field]: Number.isFinite(value) ? value : null }))
+                }}
+              />
+            ))}
             <SelectField
               id="cf-milestone"
               label="Mốc đầu ra chuẩn"

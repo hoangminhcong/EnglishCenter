@@ -2563,3 +2563,7 @@ SELECT r.attempt_id,jsonb_build_object('attemptId',r.attempt_id,'testId',r.test_
   'partStats',r.part_stats,'strongParts',r.strong_parts,'improvementParts',r.improvement_parts,
   'reviews',r.reviews,'status',lower(r.status),'submittedAt',r.submitted_at) AS metrics
 FROM test_results r;
+
+ALTER TABLE course_catalogs
+  ADD COLUMN min_entry_score INTEGER CHECK (min_entry_score BETWEEN 0 AND 990),
+  ADD COLUMN passing_score INTEGER CHECK (passing_score BETWEEN 0 AND 990);

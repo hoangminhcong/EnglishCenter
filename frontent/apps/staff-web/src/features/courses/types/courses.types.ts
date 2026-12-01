@@ -9,6 +9,8 @@ export interface ManagedCourseRecord {
   scheduleSubtitle: string
   milestoneId: string
   targetScoreLabel: string
+  minEntryScore: number | null
+  passingScore: number | null
   level: string
   duration: string
   sessionsCount: number
@@ -37,6 +39,8 @@ export interface UpsertCourseInput {
   scheduleSubtitle: string
   milestoneId: string
   targetScoreLabel: string
+  minEntryScore?: number | null
+  passingScore?: number | null
   level: string
   duration: string
   sessionsCount: number
