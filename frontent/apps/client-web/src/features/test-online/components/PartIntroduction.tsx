@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import ImageViewer from '@/features/study-zone/components/ImageViewer'
 import type { TestPart } from '@/features/test-online/types/test.types'
 
@@ -24,7 +25,26 @@ export default function PartIntroduction({
   onStartPart,
 }: PartIntroductionProps) {
   const isListening = part.section === 'listening'
+  const isPartOne = part.partNumber === 1
+  const directionsAudio = useRef<HTMLAudioElement>(null)
+  const [needsAudioClick, setNeedsAudioClick] = useState(false)
   const sampleImageBlock = part.introductionBlocks?.find((b) => b.type === 'image')
+  const sampleImageUrl = sampleImageBlock?.url ?? (isPartOne ? '/images/tests/listening-part-1-intro.png' : undefined)
+
+  useEffect(() => {
+    const audio = directionsAudio.current
+    if (!isPartOne || !audio) return
+
+    let active = true
+    void audio.play().catch((error: unknown) => {
+      if (active && error instanceof DOMException && error.name === 'NotAllowedError') setNeedsAudioClick(true)
+    })
+
+    return () => {
+      active = false
+      audio.pause()
+    }
+  }, [isPartOne])
 
   return (
     <div className="ec-reading-font rounded-lg border border-[#DCEAF3] bg-white p-5 shadow-2xs sm:p-7">
@@ -76,12 +96,33 @@ export default function PartIntroduction({
             </div>
           )}
 
-          {sampleImageBlock && sampleImageBlock.type === 'image' && (
+          {isPartOne && (
+            <>
+              <audio
+                ref={directionsAudio}
+                hidden
+                preload="metadata"
+                src="/audio/tests/listening-part-1-directions.mp3"
+                onPlaying={() => setNeedsAudioClick(false)}
+              />
+              {needsAudioClick && (
+                <button
+                  type="button"
+                  className="mt-4 text-sm font-semibold text-[#2878B8] underline"
+                  onClick={() => void directionsAudio.current?.play().catch(() => {})}
+                >
+                  Nghe hướng dẫn Part 1
+                </button>
+              )}
+            </>
+          )}
+
+          {sampleImageUrl && (
             <div className="mt-5">
               <ImageViewer
-                src={sampleImageBlock.url}
-                alt={sampleImageBlock.alt ?? part.title}
-                caption={sampleImageBlock.caption}
+                src={sampleImageUrl}
+                alt={sampleImageBlock?.alt ?? 'Hướng dẫn và ví dụ làm bài Listening Part 1'}
+                caption={sampleImageBlock?.caption}
               />
             </div>
           )}
@@ -90,7 +131,11 @@ export default function PartIntroduction({
         <div className="mt-5 flex justify-center">
           <button
             type="button"
-            onClick={onStartPart}
+            onClick={() => {
+              directionsAudio.current?.pause()
+              setNeedsAudioClick(false)
+              onStartPart()
+            }}
             className="rounded-lg bg-[#75BDEB] px-10 py-2.5 text-sm font-extrabold uppercase tracking-wide text-white shadow-xs transition hover:bg-[#5aaee3]"
           >
             BẮT ĐẦU

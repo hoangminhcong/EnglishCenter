@@ -8,6 +8,20 @@ interface TestCollectionTimelineProps {
   headingTitle?: string
 }
 
+const testTitleOrder = new Intl.Collator('vi', { numeric: true })
+
+function collectionYear(name: string) {
+  return Number(name.match(/\b20\d{2}\b/)?.[0] ?? 0)
+}
+
+function demoCompletionCount(slug: string) {
+  let hash = 0
+  for (const character of slug) {
+    hash = Math.imul(hash, 31) + character.charCodeAt(0)
+  }
+  return 120 + (hash >>> 0) % 2_500
+}
+
 /**
  * Hiển thị bộ đề thi theo lộ trình nhóm bộ đề (Collection Group).
  */
@@ -16,11 +30,8 @@ export function TestCollectionTimeline({
   headingTitle = 'TOEIC LISTENING & READING - FULL TEST',
 }: TestCollectionTimelineProps) {
   const groups = Array.from(new Set(tests.map((t) => t.collectionGroup)))
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    const init: Record<string, boolean> = {}
-    for (const g of groups) init[g] = true
-    return init
-  })
+    .sort((a, b) => collectionYear(b) - collectionYear(a))
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
 
   return (
     <div className="relative flex flex-col gap-5">
@@ -39,7 +50,8 @@ export function TestCollectionTimeline({
 
       {groups.map((groupName, idx) => {
         const groupTests = tests.filter((t) => t.collectionGroup === groupName)
-        const isOpen = Boolean(openGroups[groupName])
+          .sort((a, b) => testTitleOrder.compare(a.title, b.title))
+        const isOpen = openGroups[groupName] ?? true
         const isLast = idx === groups.length - 1
 
         return (
@@ -58,7 +70,8 @@ export function TestCollectionTimeline({
 
             <button
               type="button"
-              onClick={() => setOpenGroups((prev) => ({ ...prev, [groupName]: !prev[groupName] }))}
+              aria-expanded={isOpen}
+              onClick={() => setOpenGroups((prev) => ({ ...prev, [groupName]: !(prev[groupName] ?? true) }))}
               className="flex w-full items-center justify-between gap-4 text-left"
             >
               <div className="flex items-center gap-4">
@@ -93,7 +106,7 @@ export function TestCollectionTimeline({
                       <ArrowRight className="h-4 w-4 shrink-0 text-[#243B53] transition group-hover:translate-x-0.5 group-hover:text-[#2878B8]" />
                     </div>
                     <p className="mt-1.5 text-xs text-[#4A5568]">
-                      {test.attemptsCount.toLocaleString('vi-VN')} lượt hoàn thành
+                      {demoCompletionCount(test.slug).toLocaleString('vi-VN')} lượt làm
                     </p>
                   </Link>
                 ))}

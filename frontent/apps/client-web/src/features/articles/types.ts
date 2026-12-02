@@ -21,6 +21,7 @@ export interface Article {
   title: string
   slug: string
   thumbnail: string
+  thumbnailOnly?: boolean
   shortDescription: string
   contentBlocks: ArticleContentBlock[]
   category: ArticleCategory

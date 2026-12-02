@@ -2,13 +2,15 @@
 
 ## 1. Phiên vừa rồi
 
-- **Yêu cầu** — Quản lý combo mẫu có tên, học phí VND và thứ tự các khóa. Một khóa có thể dùng ở nhiều combo.
-- **Công việc đã làm** — Bổ sung GET danh sách, GET chi tiết, POST và PUT cho `/api/v1/staff/course-combos`, cập nhật tài liệu API và tab Combo khóa học ở cổng nhân sự. Khi lưu, backend cập nhật combo và toàn bộ thứ tự trong một giao dịch.
-- **Thay đổi DB** — Migration `020_course_combos.sql` tạo `course_combos` và `course_combo_items` trên database hiện có. Đã áp dụng vào DB của dat1 và DB demo cục bộ.
-- **Kết quả kiểm chứng** — Typecheck backend, 131/131 kiểm thử PostgreSQL, build và bộ test staff web đều thành công. Trên Chrome đã kiểm tra tạo combo, chặn một khóa hoặc khóa lặp, sửa học phí, sắp lại thứ tự, ngừng dùng và tải lại.
-- **Việc cần người dùng làm** — Vào `/courses?tab=combos` để test. DB chính có một khóa tại thời điểm bàn giao, cần thêm một khóa để tạo combo đầu tiên.
+- **Yêu cầu** — Nhập lịch khai giảng theo bảng Zenlish cho bốn khóa FOUND, BEGIN, CAM và SUB trên website cục bộ.
+- **Công việc đã làm** — Thêm lịch tham khảo vào `/schedule`, lọc theo cơ sở/tháng và hiển thị nhóm Online. Dòng tham khảo giữ ngày/tháng từ nguồn và không nhận đăng ký. Bổ sung kiểm thử cho bộ lọc lịch tham khảo và API lớp thật.
+- **Thay đổi DB** — Áp dụng `022_opening_schedule_references.sql` và nhập 524 dòng, gồm 476 lịch tại sáu cơ sở và 48 lịch Online linh hoạt. Giữ dữ liệu lớp và ghi danh độc lập.
+- **Kết quả kiểm chứng** — Typecheck backend và client thành công. Đạt 132 kiểm thử backend và 18 kiểm thử client. API đang chạy trả đủ 524 dòng khi kiểm tra cả 12 tháng.
+- **Việc cần người dùng làm** — Xem `/schedule` và chọn cơ sở, tháng. Khi có dữ liệu tuyển sinh thật, mở lớp qua màn hình quản lý lớp để bật tư vấn.
 
 ## 2. Các điểm đang mở
+
+- Tab Combo khóa học ở `/courses?tab=combos` cần ít nhất hai khóa trong danh mục để tạo combo đầu tiên. Phần tích hợp vào quy trình Sales vẫn đang mở.
 
 - Khi triển khai đăng ký qua Sale, lưu riêng học phí và thứ tự các khóa từ combo mẫu vào hồ sơ tại thời điểm đăng ký.
 

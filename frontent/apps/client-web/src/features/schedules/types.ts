@@ -39,6 +39,18 @@ export interface PublicScheduleItem extends Schedule {
   branchShortLabel: string
 }
 
+export interface ScheduleReference {
+  id: string
+  branchId: string | null
+  month: number
+  day: number | null
+  courseName: string
+  courseSubtitle: string
+  classTypeLabel: string
+  studyDays: string
+  timeLabel: string
+}
+
 export interface ScheduleFilterParams {
   branchId: string
   month: number

@@ -117,12 +117,16 @@ export async function getStaffBundle(userId: string, db: DbClient = pool) {
 }
 
 async function issueSession(identity: UserIdentityRecord, remember: boolean, meta: RequestMeta, db: DbClient) {
+  // [ĐĂNG NHẬP - Bước 4.1] Sinh token phiên ngẫu nhiên (opaque token) và tính thời hạn theo tùy chọn rememberMe
   const rawToken = generateOpaqueToken();
   const ttl = remember ? REMEMBER_ME_TTL_MS : SHORT_SESSION_TTL_MS;
+  // [ĐĂNG NHẬP - Bước 4.2] Băm token rồi lưu phiên vào bảng auth_sessions
   await authRepository.insertSession({
     userId: identity.id, tokenHash: hashToken(rawToken), expiresAt: new Date(Date.now() + ttl), ...meta,
   }, db);
+  // [ĐĂNG NHẬP - Bước 4.3] Ghi nhận thời điểm đăng nhập cuối (last_login_at) của tài khoản
   const lastLoginAt = await userService.recordLoginTimestamp(identity.id, db);
+  // [ĐĂNG NHẬP - Bước 5a] Dựng DTO phiên (STAFF hoặc STUDENT/CLIENT) trả về cho controller
   const session = identity.accountType === 'STAFF'
     ? (await getStaffBundle(identity.id, db)).session
     : buildClientSessionDto({ ...identity, lastLoginAt });
@@ -133,15 +137,18 @@ async function issueSession(identity: UserIdentityRecord, remember: boolean, met
 }
 
 export async function login(input: LoginBody, portal: 'CLIENT' | 'STAFF', meta: RequestMeta, db: DbClient = pool) {
+  // [ĐĂNG NHẬP - Bước 3.1] Tìm tài khoản theo username/email và đối chiếu mật khẩu đã băm
   // Hai cổng dùng cùng định danh. Chỉ cấp phiên khi loại tài khoản khớp cổng đăng nhập.
   const candidate = await userService.findByIdentifier(input.identifier, db);
   const invalidCredentials = () => AppError.unauthorized('Tên đăng nhập hoặc mật khẩu không chính xác.');
   if (!candidate || !await verifyPassword(input.password, candidate.passwordHash)) throw invalidCredentials();
 
   return inTransaction(async client => {
+    // [ĐĂNG NHẬP - Bước 3.2] Khóa dòng tài khoản trong transaction và kiểm tra trạng thái hoạt động (ACTIVE)
     const identity = await userService.findByIdForUpdate(candidate.id, client);
     if (!identity || identity.passwordHash !== candidate.passwordHash) throw invalidCredentials();
     assertAccountCanAuthenticate(identity);
+    // [ĐĂNG NHẬP - Bước 3.3] Kiểm tra loại tài khoản có khớp cổng đăng nhập (CLIENT vs STAFF); nếu lệch trả PORTAL_REDIRECT_REQUIRED
     const targetPortal = identity.accountType === 'STAFF' ? 'STAFF' : 'CLIENT';
     if (targetPortal !== portal) {
       return {
@@ -156,6 +163,7 @@ export async function login(input: LoginBody, portal: 'CLIENT' | 'STAFF', meta: 
         },
       };
     }
+    // [ĐĂNG NHẬP - Bước 3.4] Nếu tài khoản phải đổi mật khẩu lần đầu (STAFF), tạo PASSWORD_CHALLENGE thay vì cấp phiên
     if (identity.mustChangePassword || identity.status === 'PASSWORD_RESET_REQUIRED') {
       if (identity.accountType !== 'STAFF') throw AppError.forbidden('Vui lòng đặt lại mật khẩu để tiếp tục.');
       await getStaffBundle(identity.id, client);
@@ -175,6 +183,7 @@ export async function login(input: LoginBody, portal: 'CLIENT' | 'STAFF', meta: 
         },
       };
     }
+    // [ĐĂNG NHẬP - Bước 4] Đạt tất cả điều kiện -> tạo phiên đăng nhập và trả token về controller
     return issueSession(identity, input.rememberMe, meta, client);
   }, db);
 }
@@ -245,6 +254,7 @@ export async function verifyAccessToken(rawToken: string): Promise<Authenticated
   };
 }
 
+// [ĐĂNG NHẬP - Bước 6.3a] Dựng lại thông tin phiên học viên cho GET /auth/me (chặn tài khoản STAFF)
 export function getStudentMeSession(auth: AuthenticatedContext): AuthenticatedClientSessionDto {
   if (auth.accountType !== 'STUDENT') {
     throw AppError.forbidden('Tài khoản nhân sự không truy cập Cổng Học viên.');

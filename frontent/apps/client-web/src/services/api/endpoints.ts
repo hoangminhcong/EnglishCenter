@@ -14,6 +14,7 @@ export const API_ENDPOINTS = {
   },
   schedules: {
     publicList: '/public/schedules',
+    references: '/public/schedules/references',
   },
   news: {
     publicList: '/public/news',

@@ -6,6 +6,11 @@ import type { Center, Job, News, Achievement, ArticleQuery } from './cms.schema.
 const tables = { news: 'news_posts', jobs: 'job_posts', achievements: 'student_achievements' } as const;
 export type Kind = keyof typeof tables;
 type RecordRow = SalesOwner & { data: (News | Job | Achievement) & { id: string; updatedAt: string } };
+
+function normalizeJobDeadline(row: RecordRow) {
+  if ('deadline' in row.data && row.data.deadline === 'infinity') row.data.deadline = '';
+  return row;
+}
 type CenterRow = Omit<Center, 'workingHours' | 'social'> & {
   hotlineHref: string;
   workingHours: { id?: string; label: string; hours?: string; time?: string; note?: string }[];
@@ -16,11 +21,12 @@ type CenterRow = Omit<Center, 'workingHours' | 'social'> & {
 };
 export async function managed(kind: Kind, access: SalesAccess, db: DbClient = pool) {
   return (await db.query<RecordRow>(`SELECT data FROM cms_${kind} WHERE ${scopedRecords} ORDER BY updated_at DESC,id`,
-    academicParams(access))).rows.map(r => r.data);
+    academicParams(access))).rows.map(row => normalizeJobDeadline(row).data);
 }
 export async function record(kind: Kind, id: string, lock: boolean, db: DbClient = pool) {
   if (lock) await db.query(`SELECT id FROM ${tables[kind]} WHERE id::text=$1 FOR UPDATE`, [id]);
-  return (await db.query<RecordRow>(`SELECT * FROM cms_${kind} WHERE id::text=$1`, [id])).rows[0];
+  const [row] = (await db.query<RecordRow>(`SELECT * FROM cms_${kind} WHERE id::text=$1`, [id])).rows;
+  return row && normalizeJobDeadline(row);
 }
 export async function author(user: string, db: DbClient = pool) {
   return (await db.query<SalesOwner>('SELECT user_id AS owner_id,department_id,branch_id FROM employee_profiles WHERE user_id=$1', [user])).rows[0];
@@ -47,7 +53,7 @@ const jobTypes = { 'Toàn thời gian': 'FULL_TIME', 'Bán thời gian': 'PART_T
 export async function job(id: string | undefined, j: Job, b: { id: string; name: string }, user: string, db: DbClient = pool) {
   return write('jobs', id, ['slug', 'title', 'excerpt', 'position', 'employment_type', 'quantity', 'salary_label', 'branch_id', 'location_label', 'deadline',
     'application_email', 'image_url', 'description', 'requirements', 'benefits', 'status'], [j.slug, j.title, j.excerpt, j.position, jobTypes[j.type],
-    j.quantity, j.salary, b.id, b.name, j.deadline, j.applicationEmail, j.image ?? '', JSON.stringify(j.description), JSON.stringify(j.requirements),
+    j.quantity, j.salary, b.id, b.name, j.deadline || 'infinity', j.applicationEmail, j.image ?? '', JSON.stringify(j.description), JSON.stringify(j.requirements),
     JSON.stringify(j.benefits), j.status.toUpperCase()], user, db);
 }
 export async function achievement(id: string | undefined, a: Achievement, user: string, db: DbClient = pool) {
@@ -80,12 +86,14 @@ export async function publicAchievements(db: DbClient = pool) {
 }
 export async function publicNews(id?: string, db: DbClient = pool) {
   return (await db.query<{ data: News & { id: string } }>(`SELECT data FROM cms_news WHERE data->>'status'='published'
+    AND ($1::text IS NOT NULL OR data->>'category'<>'student')
     AND (data->>'publishedDate'='' OR (data->>'publishedDate')<=(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text)
     AND ($1::text IS NULL OR id::text=$1) ORDER BY data->>'publishedDate' DESC,id`, [id])).rows.map(r => r.data);
 }
 export async function publicJobs(id?: string, db: DbClient = pool) {
   return (await db.query(`SELECT id,title,excerpt,position,data->>'type' AS type,data->>'salary' AS salary,data->>'branchId' AS "branchId",
-    data->>'branchLabel' AS location,data->>'deadline' AS deadline,data->>'image' AS image,data->'description' AS description,
+    data->>'branchLabel' AS location,coalesce(nullif(data->>'deadline','infinity'),'') AS deadline,
+    data->>'applicationEmail' AS "applicationEmail",data->>'image' AS image,data->'description' AS description,
     data->'requirements' AS requirements,data->'benefits' AS benefits,CASE WHEN (data->>'deadline')::date <
       (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date THEN 'closed' ELSE data->>'status' END AS status
     FROM (SELECT id,data,data->>'title' AS title,data->>'excerpt' AS excerpt,data->>'position' AS position FROM cms_jobs) jobs

@@ -9,9 +9,13 @@ import type {
   ScheduleConsultationPayload,
   ScheduleCourse,
   ScheduleFilterParams,
+  ScheduleReference,
 } from '@/features/schedules/types'
 
 export const scheduleApi = {
+  getReferences(month: number): Promise<ScheduleReference[]> {
+    return httpClient.get<ScheduleReference[]>(API_ENDPOINTS.schedules.references, { month })
+  },
   async getBranches(): Promise<ScheduleBranch[]> {
     return branchApi.getPublicBranches({ scope: 'schedule' })
   },

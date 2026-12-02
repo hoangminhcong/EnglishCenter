@@ -5,7 +5,7 @@ import { weekdays } from '../../shared/utils/weekdays.ts';
 import * as repo from './classes.repository.ts';
 
 export type { Access } from './classes.repository.ts';
-export const { publicSchedules, actualClasses, staffSchedules, branchRef, courseRef, lockTeacher, unassigned } = repo;
+export const { publicSchedules, publicScheduleReferences, actualClasses, staffSchedules, branchRef, courseRef, lockTeacher, unassigned } = repo;
 export async function academicOffering(id: string, access: repo.Access, db: DbClient = pool) {
   const [item] = await repo.offerings(access, true, id, db);
   if (!item) throw AppError.notFound('Không tìm thấy lớp trong phạm vi phụ trách.');

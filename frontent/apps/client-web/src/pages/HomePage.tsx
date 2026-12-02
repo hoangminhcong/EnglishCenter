@@ -68,13 +68,18 @@ export default function HomePage() {
           </div>
 
           <div className="lg:col-span-6">
-            <div className="overflow-hidden rounded-3xl border-4 border-white shadow-xl">
+            <Link
+              to="/test-online/ets2026-test1-demo"
+              className="block overflow-hidden rounded-3xl border-4 border-white shadow-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2878B8]"
+            >
               <img
-                src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=900"
-                alt="Học viên luyện thi tiếng Anh tại trung tâm"
-                className="aspect-[16/11] w-full object-cover"
+                src="/images/home/ets-2026.png"
+                alt="Làm thử đề mô phỏng ETS 2026 Test 1"
+                width={1774}
+                height={887}
+                className="block h-auto w-full"
               />
-            </div>
+            </Link>
           </div>
         </div>
       </section>

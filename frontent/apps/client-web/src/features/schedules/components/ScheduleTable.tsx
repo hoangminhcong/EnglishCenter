@@ -1,9 +1,9 @@
 import { formatDate } from '@/utils/format'
 import ScheduleStatusBadge from '@/features/schedules/components/ScheduleStatusBadge'
-import type { PublicScheduleItem } from '@/features/schedules/types'
+import type { PublicScheduleItem, ScheduleReference } from '@/features/schedules/types'
 
 interface ScheduleTableProps {
-  items: PublicScheduleItem[]
+  items: (PublicScheduleItem | ScheduleReference)[]
   startIndex: number
   onConsultClick: (schedule: PublicScheduleItem) => void
 }
@@ -50,9 +50,11 @@ export default function ScheduleTable({ items, startIndex, onConsultClick }: Sch
           <tbody className="divide-y divide-[#DCEAF3] bg-white text-sm text-[#243B53]">
             {items.map((item, idx) => {
               const stt = String(startIndex + idx + 1).padStart(2, '0')
-              const displayDate = item.startDateDisplay ?? (item.startDate ? formatDate(item.startDate) : 'Linh hoạt')
-              const displayTime = formatStudyTime(item.startTime, item.endTime)
-              const isDisabled = item.status === 'cancelled'
+              const reference = 'timeLabel' in item
+              const displayDate = reference
+                ? (item.day === null ? 'Linh hoạt' : `${item.day}/${item.month}`)
+                : (item.startDateDisplay ?? (item.startDate ? formatDate(item.startDate) : 'Linh hoạt'))
+              const displayTime = reference ? item.timeLabel : formatStudyTime(item.startTime, item.endTime)
 
               return (
                 <tr key={item.id} className="transition-colors hover:bg-[#EAF6FD]/60">
@@ -67,7 +69,7 @@ export default function ScheduleTable({ items, startIndex, onConsultClick }: Sch
 
                   <td className="px-3 py-4 text-center">
                     <div className="font-semibold text-[#243B53]">{item.classTypeLabel}</div>
-                    <div className="mt-0.5 text-[11px] text-[#64748B]">{item.studyMode}</div>
+                    <div className="mt-0.5 text-[11px] text-[#64748B]">{reference ? (item.branchId ? 'Offline' : 'Online') : item.studyMode}</div>
                   </td>
 
                   <td className="whitespace-nowrap px-3 py-4 text-center font-semibold text-[#243B53]">
@@ -79,18 +81,18 @@ export default function ScheduleTable({ items, startIndex, onConsultClick }: Sch
                   <td className="whitespace-nowrap px-3 py-4 text-center text-[#64748B]">{displayTime}</td>
 
                   <td className="px-3 py-4 text-center">
-                    <ScheduleStatusBadge status={item.status} />
+                    {reference ? <span className="whitespace-nowrap text-[#64748B]">Tham khảo</span> : <ScheduleStatusBadge status={item.status} />}
                   </td>
 
                   <td className="px-4 py-4 text-center">
-                    <button
+                    {!reference && <button
                       type="button"
-                      disabled={isDisabled}
+                      disabled={item.status === 'cancelled'}
                       onClick={() => onConsultClick(item)}
                       className="whitespace-nowrap rounded border border-[#75BDEB] bg-white px-4 py-1.5 text-xs font-semibold text-[#2878B8] transition-colors hover:bg-[#2878B8] hover:text-white disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-100 disabled:text-gray-400"
                     >
                       Nhận tư vấn
-                    </button>
+                    </button>}
                   </td>
                 </tr>
               )

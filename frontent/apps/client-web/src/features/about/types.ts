@@ -48,6 +48,7 @@ export interface JobPost {
   branchId?: string
   location: string
   deadline: string
+  applicationEmail?: string
   image: string
   description: string[]
   requirements: string[]

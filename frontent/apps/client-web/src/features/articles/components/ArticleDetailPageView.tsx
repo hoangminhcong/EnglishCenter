@@ -108,7 +108,7 @@ export default function ArticleDetailPageView({
                     {article.shortDescription}
                   </p>
 
-                  {article.thumbnail && (
+                  {article.thumbnail && !article.thumbnailOnly && (
                     <ImageBox
                       src={article.thumbnail}
                       alt={article.title}

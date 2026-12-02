@@ -1,7 +1,6 @@
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, CalendarDays, Mail, MapPin, Wallet } from 'lucide-react'
 import PageBanner from '@/components/ui/PageBanner'
-import ImageBox from '@/components/ui/ImageBox'
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/components/ui/StateViews'
 import { formatJobDeadlineLabel } from '@/features/about/api/careerApi'
 import { useCareerDetail } from '@/features/about/hooks/useAboutData'
@@ -28,7 +27,7 @@ export default function CareerDetailPage() {
   const { data: job, loading, error, retry } = useCareerDetail(id)
 
   const isJobClosed = job?.status === 'closed'
-  const contactEmail = (centerInfo?.email ?? '').trim()
+  const contactEmail = job?.applicationEmail?.trim() || centerInfo?.email?.trim()
   const applyMailtoHref =
     job && !isJobClosed && contactEmail
       ? `mailto:${contactEmail}?subject=${encodeURIComponent(`Ứng tuyển: ${job.title}`)}`
@@ -64,13 +63,6 @@ export default function CareerDetailPage() {
 
         {job && (
           <article className="rounded-xl border border-[#DCEAF3] bg-white p-5 shadow-sm sm:p-8">
-            <ImageBox
-              src={job.image}
-              alt={job.title}
-              label="We are hiring"
-              className="mb-6 aspect-[16/7] w-full rounded-lg"
-            />
-
             <div className="flex flex-wrap gap-2 text-xs font-bold">
               <span className="rounded-full bg-[#EAF6FD] px-2.5 py-1 text-[#2878B8]">
                 {job.type}

@@ -7,6 +7,7 @@ import { classBody, scheduleQuery } from './classes.schema.ts';
 
 export const classesRouter = Router();
 classesRouter.get('/public/schedules', validateQuery(scheduleQuery), controller.publicSchedules);
+classesRouter.get('/public/schedules/references', validateQuery(scheduleQuery.pick({ month: true })), controller.publicScheduleReferences);
 classesRouter.get('/staff/training/classes', requireAuth, requirePermission('training.view'), controller.actual);
 classesRouter.get('/staff/training/public-schedules', requireAuth, requirePermission('training.view'), controller.staffSchedules);
 classesRouter.get('/staff/training/center-classes', requireAuth, requireAnyPermission('training.view', 'sales.classes.view',

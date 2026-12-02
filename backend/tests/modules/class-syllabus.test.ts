@@ -177,6 +177,21 @@ test('academic classes, training, public schedules and syllabi share real scoped
     await pool.query('UPDATE branches SET show_in_schedule=true WHERE id=$1',[branch]);
   });
 
+  await t.test('reference openings keep day and month without becoming enrollable classes', async () => {
+    await pool.query(`INSERT INTO opening_schedule_references(course_id,branch_id,month,day,class_label,study_days,time_label)
+      VALUES ($1,$2,3,15,'F01','T2,4,6','18:00 - 19:45'), ($1,NULL,3,NULL,'Cá nhân','Linh hoạt','Linh hoạt')`, [course,branch]);
+    const references = publicSchedules + '/references';
+    const listed = await request(references + '?month=3');
+    assert.equal(listed.status,200);
+    assert.deepEqual(listed.data.map((row: {branchId: string | null; day: number | null}) => [row.branchId,row.day]), [['hn',15],[null,null]]);
+    assert.deepEqual((await request(references + '?month=4')).data, []);
+    assert.equal((await request(references + '?month=13')).status,422);
+    assert.deepEqual((await listPublic()).data.map((row: {id: string}) => row.id), [id]);
+    await pool.query('UPDATE branches SET show_in_schedule=false WHERE id=$1',[branch]);
+    assert.deepEqual((await request(references + '?month=3')).data.map((row: {branchId: string | null}) => row.branchId), [null]);
+    await pool.query('UPDATE branches SET show_in_schedule=true WHERE id=$1',[branch]);
+  });
+
   await t.test('real enrollments govern capacity, cancellation and training indicators', async () => {
     await pool.query(`INSERT INTO student_profiles(student_code,full_name,phone,branch_id)
       SELECT n::text,'Student','0900000000',$1 FROM generate_series(1,3) n`,[branch]);

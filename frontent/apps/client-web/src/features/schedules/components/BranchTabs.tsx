@@ -1,7 +1,7 @@
 import type { ScheduleBranch } from '@/features/schedules/types'
 
 interface BranchTabsProps {
-  branches: ScheduleBranch[]
+  branches: Pick<ScheduleBranch, 'id' | 'shortLabel'>[]
   selectedBranchId: string
   onSelectBranch: (branchId: string) => void
 }

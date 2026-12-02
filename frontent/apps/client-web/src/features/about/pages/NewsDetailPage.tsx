@@ -1,7 +1,6 @@
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, CalendarDays } from 'lucide-react'
 import PageBanner from '@/components/ui/PageBanner'
-import ImageBox from '@/components/ui/ImageBox'
 import NewsSidebar from '@/features/about/components/NewsSidebar'
 import LearningMaterialsSidebar from '@/features/articles/components/LearningMaterialsSidebar'
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/components/ui/StateViews'
@@ -47,8 +46,7 @@ export default function NewsDetailPage() {
                   <span className="font-semibold text-[#2878B8]">{post.data.category}</span>
                 </div>
                 <h1 className="mt-3 text-2xl font-bold leading-[1.38] text-[#1E293B] sm:text-[28px]">{post.data.title}</h1>
-                <ImageBox src={post.data.image} alt={post.data.title} label="English Center" className="my-6 aspect-[16/8] w-full rounded-lg" />
-                <div className="space-y-4 text-[16px] leading-[1.78] text-[#1E293B]">
+                <div className="mt-6 space-y-4 text-[16px] leading-[1.78] text-[#1E293B]">
                   {post.data.content.map((paragraph) => (
                     <p key={paragraph}>{paragraph}</p>
                   ))}

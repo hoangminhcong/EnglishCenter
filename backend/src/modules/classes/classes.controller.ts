@@ -11,6 +11,9 @@ function access(req: Request, ...codes: string[]): classes.Access {
 export async function publicSchedules(_req: Request, res: Response) {
   sendSuccess(res, await classes.publicSchedules(res.locals.query));
 }
+export async function publicScheduleReferences(_req: Request, res: Response) {
+  sendSuccess(res, await classes.publicScheduleReferences(res.locals.query.month));
+}
 export async function staffSchedules(req: Request, res: Response) {
   sendSuccess(res, await classes.staffSchedules(access(req, 'training.view')));
 }

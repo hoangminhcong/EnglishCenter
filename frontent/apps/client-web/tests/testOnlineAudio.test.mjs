@@ -2,6 +2,50 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
 
+test('Part 1 directions autoplay with hidden controls and pause before starting the exam', async () => {
+  const browser = new Window({ url: 'http://localhost:5173' })
+  for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node']) {
+    Object.defineProperty(globalThis, key, { configurable: true, value: browser[key] })
+  }
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const { act, createElement } = await import('react')
+  const { createRoot } = await import('react-dom/client')
+  const { default: PartIntroduction } = await import('../src/features/test-online/components/PartIntroduction.tsx')
+  const root = createRoot(document.body)
+  const events = []
+  let blockAutoplay = false
+  browser.HTMLMediaElement.prototype.play = async function () {
+    events.push('play')
+    if (blockAutoplay) throw new DOMException('Autoplay blocked', 'NotAllowedError')
+    this.dispatchEvent(new browser.Event('playing'))
+  }
+  browser.HTMLMediaElement.prototype.pause = () => events.push('pause')
+  const part = { partNumber: 1, section: 'listening', instructions: [], importantNotes: [] }
+  const renderIntro = (key) => root.render(createElement(PartIntroduction, { key, part, onStartPart: () => events.push('start') }))
+  const findButton = (label) => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === label)
+
+  try {
+    await act(async () => renderIntro('allowed'))
+    const audio = document.querySelector('audio')
+    assert.ok(audio?.hidden)
+    assert.equal(audio.controls, false)
+    assert.deepEqual(events, ['play'])
+    await act(async () => findButton('BẮT ĐẦU').click())
+    assert.deepEqual(events, ['play', 'pause', 'start'])
+
+    blockAutoplay = true
+    await act(async () => renderIntro('blocked'))
+    const fallback = findButton('Nghe hướng dẫn Part 1')
+    assert.ok(fallback)
+    blockAutoplay = false
+    await act(async () => fallback.click())
+    assert.equal(findButton('Nghe hướng dẫn Part 1'), undefined)
+  } finally {
+    await act(async () => root.unmount())
+    await browser.happyDOM.close()
+  }
+})
+
 test('restored Listening group skips elapsed tracks, resumes once, and stays locked after completion', async () => {
   const browser = new Window({ url: 'http://localhost:5173' })
   for (const key of ['window','document','navigator','HTMLElement','Element','Node']) {

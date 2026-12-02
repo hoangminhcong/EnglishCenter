@@ -54,6 +54,18 @@ export async function publicSchedules(filter: ScheduleFilter, db: DbClient = poo
   return rows;
 }
 
+export async function publicScheduleReferences(month: number, db: DbClient = pool) {
+  const { rows } = await db.query(`SELECT r.id,b.code AS "branchId",r.month,r.day,
+    coalesce(nullif(k.schedule_title,''),k.name) AS "courseName",k.schedule_subtitle AS "courseSubtitle",
+    r.class_label AS "classTypeLabel",r.study_days AS "studyDays",r.time_label AS "timeLabel"
+    FROM opening_schedule_references r JOIN course_catalogs k ON k.id=r.course_id
+    LEFT JOIN branches b ON b.id=r.branch_id
+    WHERE r.month=$1 AND k.is_active AND k.deleted_at IS NULL AND k.status IN ('ACTIVE','PAUSED')
+      AND (r.branch_id IS NULL OR (b.is_active AND b.deleted_at IS NULL AND b.show_in_schedule))
+    ORDER BY r.day,k.display_order,r.time_label,r.class_label,r.id`, [month]);
+  return rows;
+}
+
 export async function staffSchedules(access: Access, db: DbClient = pool) {
   return (await db.query(`SELECT ${basic},k.name AS "courseName",b.name AS "branchName",${label} AS "classTypeLabel",
     c.study_days AS "studyDays",${timeSlot} AS "timeSlot",roster.seats AS "enrolledStudents",c.max_students AS "maxStudents",

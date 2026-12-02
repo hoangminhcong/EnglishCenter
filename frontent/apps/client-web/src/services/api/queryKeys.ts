@@ -10,6 +10,7 @@ export const CLIENT_QUERY_KEYS = {
     detail: (slug: string) => ['courses', 'detail', slug] as const,
   },
   schedules: {
+    references: (month: number) => ['public', 'schedule-references', month] as const,
     publicList: (params: {
       branchId: string
       month: number

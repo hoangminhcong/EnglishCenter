@@ -630,6 +630,7 @@ export function NewsPage() {
                 { value: 'Kinh nghiệm học', label: 'Kinh nghiệm học' },
                 { value: 'Mẹo thi', label: 'Mẹo thi' },
                 { value: 'Hoạt động trung tâm', label: 'Hoạt động trung tâm' },
+                { value: 'student', label: 'Học viên' },
               ]}
             />
             <SelectField

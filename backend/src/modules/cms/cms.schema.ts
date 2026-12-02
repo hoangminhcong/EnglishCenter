@@ -22,7 +22,7 @@ export const newsBody = z.object({
 export const jobBody = z.object({
   ...base, title: text.min(1).max(255), excerpt: text, position: text.min(1).max(150),
   type: z.enum(['Toàn thời gian', 'Bán thời gian', 'Thực tập', 'Cộng tác viên']), quantity: z.int32().positive(), branchId: text.min(1),
-  branchLabel: text.max(255), salary: text.max(150), deadline: date, applicationEmail: z.email().max(255),
+  branchLabel: text.max(255), salary: text.max(150), deadline: emptyOrDate, applicationEmail: z.email().max(255),
   image: z.union([media, z.literal('')]).optional(), description: z.array(text), requirements: z.array(text), benefits: z.array(text),
   status: z.enum(['draft', 'published', 'closed', 'archived'])
 });

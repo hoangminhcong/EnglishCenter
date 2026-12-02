@@ -10,6 +10,11 @@ export function useScheduleBranches() {
   })
 }
 
+export function useScheduleReferences(month: number) {
+  const fetcher = useCallback(() => scheduleApi.getReferences(month), [month])
+  return useAsync(fetcher, [month], { queryKey: CLIENT_QUERY_KEYS.schedules.references(month) })
+}
+
 export function usePublicSchedules(filters: ScheduleFilterParams, enabled = true) {
   const { branchId, month, year, courseId } = filters
 

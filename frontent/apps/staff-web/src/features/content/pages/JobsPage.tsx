@@ -258,7 +258,7 @@ export function JobsPage() {
     const effectiveStatus: JobPostStatus = canPublish ? formState.status : 'draft'
     if (
       effectiveStatus === 'published' &&
-      (!formState.deadline || isIsoDateExpiredInVietnam(formState.deadline))
+      isIsoDateExpiredInVietnam(formState.deadline)
     ) {
       setFormError(
         'Hạn nộp hồ sơ đã qua theo giờ Việt Nam: không thể đăng công khai khi chưa gia hạn deadline.',

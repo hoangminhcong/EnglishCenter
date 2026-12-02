@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AccountStatus } from '../../shared/constants/roles.js';
 
+// [ĐĂNG NHẬP - Bước 1.1] Schema validate dữ liệu đầu vào cho POST /auth/login (identifier, password, rememberMe)
 export const loginBodySchema = z.object({
   identifier: z
     .string({ error: 'Vui lòng nhập tên đăng nhập hoặc email.' })
@@ -70,6 +71,10 @@ const passwordsMatch = (data: { newPassword: string; confirmPassword: string }) 
   data.newPassword === data.confirmPassword;
 const confirmError = { path: ['confirmPassword'], message: 'Mật khẩu xác nhận không khớp.' };
 
+
+
+
+
 export const changePasswordSchema = z.object({ currentPassword: passwordText, ...passwordFields })
   .refine(passwordsMatch, confirmError);
 export const firstPasswordSchema = z.object({
@@ -86,6 +91,20 @@ export type FirstPassword = z.infer<typeof firstPasswordSchema>;
 export type ResetPassword = z.infer<typeof resetPasswordSchema>;
 export const forgotPasswordSchema = z.object({ email: z.string().trim().toLowerCase().max(255).pipe(z.email()) });
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+// DTO phiên đăng nhập của học viên trên Cổng Học viên (CLIENT)
 export type AuthenticatedClientSessionDto = {
   user: {
     id: string;
@@ -105,6 +124,7 @@ export type AuthenticatedClientSessionDto = {
   defaultLandingRoute: string;
 };
 
+// Kết quả trả về khi đăng nhập Cổng Học viên: thành công hoặc yêu cầu chuyển sang Cổng Nhân sự
 export type ClientLoginOutcomeDto =
   | {
       outcome: 'AUTHENTICATED';
