@@ -35,6 +35,22 @@ test('restored Listening group skips elapsed tracks, resumes once, and stays loc
     assert.deepEqual(events, ['start/group','lock/group'])
     await act(async () => root.render(createElement(Player, { ...props, state: { ...state, status: 'LOCKED' } })))
     assert.equal(document.querySelector('audio'), null)
+
+    const nextProps = { ...props, state: { audioGroupId: 'next', status: 'NOT_PLAYED' }, tracks: [{ url: '/next.mp3' }] }
+    await act(async () => root.render(createElement(Player, nextProps)))
+    const nextAudio = document.querySelector('audio')
+    let loads = 0
+    Object.defineProperties(nextAudio, {
+      error: { value: { code: 2 } },
+      load: { value: () => { loads++ } },
+    })
+    await act(async () => nextAudio.dispatchEvent(new browser.Event('error')))
+    assert.match(document.querySelector('[role=alert]').textContent, /Không tải được/)
+    await act(async () => [...document.querySelectorAll('button')].find(b => b.textContent === 'Tải lại âm thanh').click())
+    assert.equal(loads, 1)
+    assert.deepEqual(events, ['start/group', 'lock/group'])
+    await act(async () => [...document.querySelectorAll('button')].find(b => b.textContent === 'Bỏ qua tệp này').click())
+    assert.deepEqual(events, ['start/group', 'lock/group', 'start/next', 'lock/next'])
   } finally {
     await act(async () => root.unmount())
     await browser.happyDOM.close()

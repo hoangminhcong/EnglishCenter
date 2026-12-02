@@ -27,6 +27,10 @@ export async function runMigrations(): Promise<string[]> {
   );
   const appliedSet = new Set(appliedRes.rows.map((row) => row.filename));
 
+  if ([...appliedSet].some(name => !sqlFiles.includes(name))) {
+    throw new Error('Chọn cơ sở dữ liệu mới dành cho Client và Admin.');
+  }
+
   const newlyApplied: string[] = [];
 
   for (const filename of sqlFiles) {

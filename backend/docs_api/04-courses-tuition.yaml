@@ -163,6 +163,41 @@ paths:
         '409': {$ref: '#/components/responses/ConflictError'}
         '422': {$ref: '#/components/responses/ValidationError'}
         '500': {$ref: '#/components/responses/InternalServerError'}
+  /staff/courses/{id}/content:
+    parameters:
+    - {in: path, name: id, required: true, schema: {type: string}}
+    get:
+      tags: [StaffCatalog]
+      operationId: getManagedCourseContent
+      summary: Đọc nội dung trang chi tiết và phiên bản hiện tại của khóa học
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      x-backend-status: implemented
+      x-permissions-any: [courses.view]
+      responses:
+        '200': {$ref: '#/components/responses/CourseContentResponse'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+    put:
+      tags: [StaffCatalog]
+      operationId: saveManagedCourseContent
+      summary: Lưu toàn bộ nội dung trang chi tiết
+      description: Gửi revision nhận được khi mở nội dung. Máy chủ trả 409 nếu bản ghi đã thay đổi. Các mục được bỏ qua sẽ được xóa khỏi trang chi tiết.
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      x-backend-status: implemented
+      x-permissions-any: [courses.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ManagedCourseContent'}
+      responses:
+        '200': {$ref: '#/components/responses/CourseContentResponse'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
+        '409': {$ref: '#/components/responses/ConflictError'}
+        '422': {$ref: '#/components/responses/ValidationError'}
   /staff/courses/{id}:
     parameters:
     - in: path
@@ -401,6 +436,16 @@ components:
       description: Đề xuất cho luồng TOEIC ẩn danh. Cookie HttpOnly riêng từng trình duyệt, gắn với các lượt thuộc
         khách đó.
   responses:
+    CourseContentResponse:
+      description: Nội dung khóa học đã lưu.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, data]
+            properties:
+              success: {type: boolean, const: true}
+              data: {$ref: '#/components/schemas/ManagedCourseContent'}
     BadRequestError:
       description: Yêu cầu sai quy cách hoặc vi phạm điều kiện nghiệp vụ.
       content:
@@ -660,6 +705,20 @@ components:
         videoUrl: {type: string}
         title: {type: string}
         durationLabel: {type: string}
+    ManagedCourseContent:
+      type: object
+      required: [revision]
+      properties:
+        revision: {type: string, minLength: 1}
+        bannerImage: {$ref: '#/components/schemas/Course/properties/bannerImage'}
+        introduction: {$ref: '#/components/schemas/Course/properties/introduction'}
+        benefits: {$ref: '#/components/schemas/Course/properties/benefits'}
+        expectedOutcomes: {$ref: '#/components/schemas/Course/properties/expectedOutcomes'}
+        teachingMethod: {$ref: '#/components/schemas/Course/properties/teachingMethod'}
+        curriculum: {$ref: '#/components/schemas/Course/properties/curriculum'}
+        gallery: {$ref: '#/components/schemas/Course/properties/gallery'}
+        testimonials: {$ref: '#/components/schemas/Course/properties/testimonials'}
+        faqs: {$ref: '#/components/schemas/Course/properties/faqs'}
     ManagedCourseRecord:
       type: object
       required:
@@ -776,15 +835,12 @@ components:
     UpsertCourseInput:
       type: object
       required:
-      - slug
-      - code
       - name
       - scheduleTitle
       - scheduleSubtitle
       - milestoneId
       - targetScoreLabel
       - level
-      - duration
       - sessionsCount
       - listedTuitionVnd
       - shortDescription
@@ -811,7 +867,7 @@ components:
         highlights:
           type: array
           items: {type: string}
-        thumbnail: {type: string}
+        thumbnail: {type: string, description: "Nhận liên kết HTTP(S), đường dẫn từ gốc, chuỗi rỗng hoặc ảnh PNG/JPEG/WebP/GIF dạng data URL."}
         status:
           type: string
           enum: [draft, archived, active, paused]
@@ -819,7 +875,6 @@ components:
     UpsertTuitionPolicyInput:
       type: object
       required:
-      - policyCode
       - courseId
       - courseName
       - listedTuitionVnd

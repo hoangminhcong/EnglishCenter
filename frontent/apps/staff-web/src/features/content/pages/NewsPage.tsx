@@ -30,10 +30,8 @@ import {
 } from '@english-center/ui'
 import {
   getTodayIsoInVietnam,
-  isValidSlug,
   matchText,
   paginate,
-  slugifyVi,
   toSafeHttpUrl,
 } from '@english-center/utils'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -145,7 +143,6 @@ export function NewsPage() {
       if (search.trim()) {
         return (
           matchText(n.title, search) ||
-          matchText(n.slug, search) ||
           matchText(n.category, search)
         )
       }
@@ -226,13 +223,8 @@ export function NewsPage() {
   }
 
   const handleSave = () => {
-    const normalizedSlug = slugifyVi(formState.slug || formState.title)
-    if (!formState.title.trim() || !normalizedSlug) {
-      setFormError('Vui lòng nhập Tiêu đề và Đường dẫn Slug hợp lệ.')
-      return
-    }
-    if (!isValidSlug(normalizedSlug)) {
-      setFormError('Slug chỉ được chứa chữ thường a-z, số 0-9 và dấu gạch ngang (-).')
+    if (!formState.title.trim()) {
+      setFormError('Vui lòng nhập tiêu đề.')
       return
     }
     if (
@@ -283,7 +275,6 @@ export function NewsPage() {
 
     saveMutation.mutate({
       ...formState,
-      slug: normalizedSlug,
       status: effectiveStatus,
       blocks: formState.blocks.map((blk) =>
         blk.type === 'list'
@@ -326,7 +317,7 @@ export function NewsPage() {
           <InputField
             id="nw-search"
             label="Tìm kiếm bài tin"
-            placeholder="Nhập tiêu đề, chuyên mục hoặc slug..."
+            placeholder="Nhập tiêu đề hoặc chuyên mục..."
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)
@@ -376,7 +367,7 @@ export function NewsPage() {
               <DataTableHead>
                 <tr>
                   <DataTableHeaderCell className="min-w-[240px]">
-                    Tiêu đề & Slug
+                    Tiêu đề
                   </DataTableHeaderCell>
                   <DataTableHeaderCell className="whitespace-nowrap">
                     Chuyên mục
@@ -396,7 +387,7 @@ export function NewsPage() {
                       <DataTableCell>
                         <p className="font-bold text-[#243B53]">{item.title}</p>
                         <p className="text-xs text-[#64748B]">
-                          <code>/about/news/{item.slug}</code> • {item.blocks.length} khối nội dung
+                          {item.blocks.length} khối nội dung
                         </p>
                       </DataTableCell>
                       <DataTableCell className="whitespace-nowrap">
@@ -608,17 +599,8 @@ export function NewsPage() {
                 setFormState({
                   ...formState,
                   title,
-                  slug: formState.id ? formState.slug : slugifyVi(title),
                 })
               }}
-            />
-            <InputField
-              id="nf-slug"
-              label="Đường dẫn Slug (duy nhất)"
-              value={formState.slug}
-              onChange={(e) =>
-                setFormState({ ...formState, slug: slugifyVi(e.target.value) })
-              }
             />
             <SelectField
               id="nf-cat"

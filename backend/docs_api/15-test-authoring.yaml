@@ -591,7 +591,7 @@ components:
         updatedAt: {type: string}
     StaffLearningCreateDraftTestBody:
       type: object
-      required: [code, slug, title, testType, durationMinutes, collectionGroup, difficulty]
+      required: [title, testType, durationMinutes, collectionGroup, difficulty]
       properties:
         code: {type: string}
         slug: {type: string}

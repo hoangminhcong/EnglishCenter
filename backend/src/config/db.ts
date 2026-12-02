@@ -63,7 +63,7 @@ export function inReadSnapshot<T>(read: (db: DbClient) => Promise<T>, db: DbClie
 
 export function requireDatabaseUrl(): string {
   if (!databaseUrl) {
-    throw new Error('DATABASE_URL is not configured in environment');
+    throw new Error('Configure CLIENT_ADMIN_DATABASE_URL (TEST_DATABASE_URL for tests)');
   }
   return databaseUrl;
 }

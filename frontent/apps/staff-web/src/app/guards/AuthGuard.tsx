@@ -22,7 +22,8 @@ export function AuthGuard({ children }: { children: ReactNode }) {
     !isAuthenticated ||
     !session ||
     session.accountType !== 'STAFF' ||
-    session.portal !== 'STAFF'
+    session.portal !== 'STAFF' ||
+    session.role !== 'ADMIN'
   ) {
     const cleanPath = location.pathname.replace(/\/+$/, '') || '/'
     const isSystemOrRoot =

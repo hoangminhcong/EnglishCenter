@@ -1,7 +1,7 @@
 import { pool, inTransaction, type DbClient } from '../../config/db.ts';
 import { AppError } from '../../shared/errors/app-error.ts';
-import { requireAcademicAccess } from '../../shared/types/academic-access.ts';
-import { checkBodyId, type SalesAccess } from '../../shared/types/sales-access.ts';
+import { requireContentAccess } from '../../shared/types/content-access.ts';
+import { checkBodyId, type ContentAccess } from '../../shared/types/content-access.ts';
 import { isPermanentMediaUrl } from '../../shared/utils/media-url.ts';
 import type { Material } from './learning-materials.schema.ts';
 import * as repo from './learning-materials.repository.ts';
@@ -18,12 +18,12 @@ function mediaForSave(input: Material) {
   throw AppError.badRequest('Liên kết tệp phải dùng HTTP, HTTPS hoặc đường dẫn nội bộ.');
 }
 
-export async function save(id: string | undefined, input: Material, write: SalesAccess, publish: SalesAccess, db: DbClient = pool) {
+export async function save(id: string | undefined, input: Material, write: ContentAccess, publish: ContentAccess, db: DbClient = pool) {
   if (input.id) checkBodyId(id ?? '', input.id);
   return inTransaction(async tx => {
     const old = id ? await repo.lock(id, tx) : undefined;
     if (id && !old) throw AppError.notFound('Không tìm thấy học liệu.');
-    if (old) requireAcademicAccess(write, old);
+    if (old) requireContentAccess(write, old);
     const owner = old ? { owner_id: old.owner_id, department_id: old.department_id, branch_id: old.author_branch_id } :
       await repo.author(write.userId, tx);
     if (!owner) throw AppError.forbidden('Thiếu hồ sơ nhân sự.');
@@ -37,12 +37,12 @@ export async function save(id: string | undefined, input: Material, write: Sales
     if (input.accessScope === 'by_course' && !course) throw AppError.badRequest('Chọn khóa học đang sử dụng.');
     if (input.accessScope === 'by_class' && !target) throw AppError.badRequest('Chọn lớp học đang sử dụng.');
     const destination = { ...owner, branch_id: target?.branch_id ?? owner.branch_id };
-    requireAcademicAccess(write, destination);
-    if (target && (input.status === 'published' || target.id !== old?.data.classId)) requireAcademicAccess(write, target);
+    requireContentAccess(write, destination);
+    if (target && (input.status === 'published' || target.id !== old?.data.classId)) requireContentAccess(write, target);
     if (input.status === 'published' || input.status !== (old?.data.status ?? 'draft')) {
-      if (old) requireAcademicAccess(publish, old);
-      requireAcademicAccess(publish, destination);
-      if (target && input.status === 'published') requireAcademicAccess(publish, target);
+      if (old) requireContentAccess(publish, old);
+      requireContentAccess(publish, destination);
+      if (target && input.status === 'published') requireContentAccess(publish, target);
     }
 
     const material = { ...input, media: mediaForSave(input), courseId: course?.id, classId: target?.id };

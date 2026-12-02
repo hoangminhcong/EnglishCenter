@@ -1,3 +1,4 @@
+import { withoutPermission } from '../helpers/without-permission.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -64,10 +65,8 @@ test('Study Zone publication, scoped authoring and server-side grading', { skip:
   const password = 'StudyZone#1357', hash = await hashPassword(password);
   await pool.query(`INSERT INTO branches(id,code,name,short_label,address,district,city,phone)
     VALUES($1,'home','Hà Nội','HN','','','',''),($2,'far','Đà Nẵng','DN','','','','')`, [home, far]);
-  await pool.query("INSERT INTO roles(code,name,portal_type) VALUES('ADMIN','Admin','STAFF'),('ACADEMIC','Editor','STAFF')");
+  await pool.query("INSERT INTO roles(code,name,portal_type) VALUES('ADMIN','Admin','STAFF')");
   await seedRolePermissions(pool);
-  await pool.query(`INSERT INTO role_permissions(role_id,permission_id) SELECT r.id,p.id FROM roles r,permissions p
-    WHERE r.code='ACADEMIC' AND p.code IN ('study_zone.view','study_zone.create','study_zone.update')`);
   async function staff(name: string, role: string, scope: string, branch: string) {
     const id = randomUUID();
     await pool.query("INSERT INTO user_accounts(id,username,email,password_hash,account_type) VALUES($1,$2,$3,$4,'STAFF')",
@@ -79,7 +78,7 @@ test('Study Zone publication, scoped authoring and server-side grading', { skip:
     return expect(await http('/auth/login', undefined, { identifier: name, password })).accessToken as string;
   }
   const admin = await staff('admin14', 'ADMIN', 'ALL', home);
-  const editor = await staff('editor14', 'ACADEMIC', 'BRANCH', home);
+  const editor = await staff('editor14', 'ADMIN', 'BRANCH', home);
   const other = await staff('other14', 'ADMIN', 'BRANCH', far);
   const topics = staffPath + '/topics', exercises = staffPath + '/exercises';
   const publicTopics = publicPath + '/topics';
@@ -120,9 +119,9 @@ test('Study Zone publication, scoped authoring and server-side grading', { skip:
     expect(await http(managed, other), 403);
     expect(await update({ ...draft, topicId: distant.id }, editor), 403);
     expect(await update({ ...draft, topicId: distant.id }, other), 403);
-    expect(await http(topics + '/' + parent.id, editor, { ...topic, isPublished: true }, 'PUT'), 403);
+    expect(await withoutPermission('study_zone.publish', () => http(topics + '/' + parent.id, editor, { ...topic, isPublished: true }, 'PUT')), 403);
     expect(await http(topics + '/' + parent.id, other, topic, 'PUT'), 403);
-    expect(await update(published, editor), 403);
+    expect(await withoutPermission('study_zone.publish', () => update(published, editor)), 403);
     expect(await http(topics, admin, topic), 409);
     expect(await http(exercises, admin, draft), 409);
     expect(await update({ ...draft, id: distant.id }), 400);
@@ -154,7 +153,7 @@ test('Study Zone publication, scoped authoring and server-side grading', { skip:
     expect(await http(practice), 404);
     expect(await http(topics + '/' + parent.id, admin, { ...topic, isPublished: true }, 'PUT'));
     expect(await http(topics + '/' + parent.id, admin, { ...topic, isPublished: true, category: 'listening' }, 'PUT'), 409);
-    expect(await update({ ...published, status: 'draft' }, editor), 403);
+    expect(await withoutPermission('study_zone.publish', () => update({ ...published, status: 'draft' }, editor)), 403);
   });
 
   await t.test('public projections retain ordered media and omit answer material at every level', async () => {

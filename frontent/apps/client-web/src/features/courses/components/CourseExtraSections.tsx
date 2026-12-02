@@ -16,7 +16,7 @@ import type { Course } from '@/features/courses/types'
 export default function CourseExtraSections({ course }: { course: Course }) {
   const [openFaqId, setOpenFaqId] = useState<string | null>(null)
 
-  const hasTeachingMethod = (course.teachingMethod?.paragraphs.length ?? 0) > 0
+  const hasTeachingMethod = Boolean(course.teachingMethod?.paragraphs.length || course.teachingMethod?.highlights?.length)
   const hasCurriculum = (course.curriculum?.length ?? 0) > 0
   const hasGallery = (course.gallery?.length ?? 0) > 0
   const hasTestimonials = (course.testimonials?.length ?? 0) > 0

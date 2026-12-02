@@ -26,10 +26,8 @@ import {
 import {
   isIsoDateExpiredInVietnam,
   isValidEmail,
-  isValidSlug,
   matchText,
   paginate,
-  slugifyVi,
   toSafeHttpUrl,
 } from '@english-center/utils'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -213,9 +211,8 @@ export function JobsPage() {
   }
 
   const handleSave = () => {
-    const normalizedSlug = slugifyVi(formState.slug || formState.title)
-    if (!formState.title.trim() || !normalizedSlug || !isValidSlug(normalizedSlug)) {
-      setFormError('Vui lòng nhập Chức danh tuyển dụng và Đường dẫn Slug hợp lệ.')
+    if (!formState.title.trim()) {
+      setFormError('Vui lòng nhập chức danh tuyển dụng.')
       return
     }
     if (!formState.branchId.trim()) {
@@ -268,7 +265,6 @@ export function JobsPage() {
 
     saveMutation.mutate({
       ...formState,
-      slug: normalizedSlug,
       applicationEmail: formState.applicationEmail.trim(),
       image: cleanImage || undefined,
       excerpt: formState.excerpt.trim() || parsedDescription[0] || '',
@@ -389,7 +385,7 @@ export function JobsPage() {
                       <DataTableCell>
                         <p className="font-bold text-[#243B53]">{job.title}</p>
                         <p className="text-xs text-[#64748B]">
-                          Bộ phận: {job.position} • <code>/{job.slug}</code>
+                          Bộ phận: {job.position}
                         </p>
                       </DataTableCell>
                       <DataTableCell className="whitespace-nowrap">
@@ -617,17 +613,8 @@ export function JobsPage() {
                 setFormState({
                   ...formState,
                   title,
-                  slug: formState.id ? formState.slug : slugifyVi(title),
                 })
               }}
-            />
-            <InputField
-              id="jf-slug"
-              label="Đường dẫn Slug"
-              value={formState.slug}
-              onChange={(e) =>
-                setFormState({ ...formState, slug: slugifyVi(e.target.value) })
-              }
             />
             <InputField
               id="jf-pos"

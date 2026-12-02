@@ -4,6 +4,7 @@ import PageBanner from '@/components/ui/PageBanner'
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/components/ui/StateViews'
 import { CONSULTATION_SECTION_ID, SCHEDULE_PATH } from '@/config/center-info'
 import { useCourseDetail } from '@/features/courses/hooks/useCourseDetail'
+import type { CourseIntroductionSection } from '@/features/courses/types'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import CourseHero from '@/features/courses/components/CourseHero'
 import CourseIntroduction from '@/features/courses/components/CourseIntroduction'
@@ -66,13 +67,15 @@ export default function CourseDetailPage() {
     )
   }
 
+  const introduction: CourseIntroductionSection = course.introduction ?? {
+    paragraphs: (course.description ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean),
+    bullets: (course.highlights ?? []).map((text, index) => ({ id: String(index), text })),
+  }
   const hasAnyDetailSection = Boolean(
-    (course.introduction &&
-      (course.introduction.paragraphs.length > 0 ||
-        (course.introduction.bullets?.length ?? 0) > 0)) ||
-      (course.benefits && course.benefits.items.length > 0) ||
-      (course.expectedOutcomes && course.expectedOutcomes.items.length > 0) ||
-      (course.teachingMethod && course.teachingMethod.paragraphs.length > 0) ||
+    (introduction.paragraphs.length || introduction.bullets?.length || introduction.images?.length) ||
+      (course.benefits?.items.length || course.benefits?.image) ||
+      (course.expectedOutcomes?.items.length || course.expectedOutcomes?.media?.thumbnailUrl || course.expectedOutcomes?.media?.videoUrl) ||
+      (course.teachingMethod?.paragraphs.length || course.teachingMethod?.highlights?.length) ||
       (course.curriculum && course.curriculum.length > 0) ||
       (course.gallery && course.gallery.length > 0) ||
       (course.testimonials && course.testimonials.length > 0) ||
@@ -85,8 +88,7 @@ export default function CourseDetailPage() {
 
       <CourseIntroduction
         courseName={course.name}
-        fallbackImage={course.thumbnail || course.image}
-        introduction={course.introduction}
+        introduction={introduction}
       />
 
       <CourseBenefits courseName={course.name} benefits={course.benefits} />

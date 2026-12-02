@@ -19,8 +19,9 @@ type ReviewProps = {
 function ListeningAudio({ tracks, state, onPlayStarted, onPlayCompleted }: ExamProps) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const retryPlayback = useRef<() => void>(() => {})
+  const skipUnavailableTrack = useRef<() => void>(() => {})
   const callbacks = useRef({ onPlayStarted, onPlayCompleted })
-  const [retry, setRetry] = useState(false)
+  const [retry, setRetry] = useState<'play' | 'file' | null>(null)
   useEffect(() => { callbacks.current = { onPlayStarted, onPlayCompleted } }, [onPlayStarted, onPlayCompleted])
 
   // The group is keyed by its immutable version ID. A fresh mount resumes its saved timeline.
@@ -31,7 +32,7 @@ function ListeningAudio({ tracks, state, onPlayStarted, onPlayCompleted }: ExamP
     const { tracks, state } = initial.current
     const group = state.audioGroupId
     let index = 0, previousSeconds = 0, cancelled = false, finished = false
-    let fallback: number | undefined
+    let resumeAt = 0
     let started: Promise<void> | undefined
     function recordStart() {
       if (!started) started = Promise.resolve(callbacks.current.onPlayStarted?.(group)).catch(error => {
@@ -48,14 +49,15 @@ function ListeningAudio({ tracks, state, onPlayStarted, onPlayCompleted }: ExamP
         if (!cancelled) await callbacks.current.onPlayCompleted?.(group)
       } catch {
         finished = false
-        if (!cancelled) setRetry(true)
+        if (!cancelled) setRetry('play')
       }
     }
     function next(duration: number) {
       if (cancelled || !audio) return
-      window.clearTimeout(fallback)
       previousSeconds += duration
+      resumeAt = 0
       index++
+      setRetry(null)
       const track = tracks[index]
       if (track) audio.src = track.url
       else void complete()
@@ -66,26 +68,32 @@ function ListeningAudio({ tracks, state, onPlayStarted, onPlayCompleted }: ExamP
       const duration = audio.duration
       const elapsed = state.startedAt ? Math.max(0, (Date.now() - Date.parse(state.startedAt)) / 1000 - previousSeconds) : 0
       if (Number.isFinite(duration) && elapsed >= duration) { next(duration); return }
-      if (elapsed > audio.currentTime && audio.readyState >= 1) audio.currentTime = elapsed
+      const startAt = Math.max(elapsed, resumeAt)
+      if (startAt > audio.currentTime && audio.readyState >= 1) audio.currentTime = startAt
       try {
         await audio.play()
         if (!cancelled) await recordStart()
-        if (!cancelled) setRetry(false)
+        if (!cancelled && !audio.error) setRetry(null)
       } catch {
-        if (!cancelled) setRetry(true)
+        if (!cancelled && !audio.error) setRetry('play')
       }
     }
     function ended() { next(audio!.duration || tracks[index]?.durationSeconds || 0) }
     function failed() {
-      // An unavailable file consumes its advertised duration, then releases the next question.
-      const duration = Math.max(2, tracks[index]?.durationSeconds ?? 5)
-      window.clearTimeout(fallback)
-      fallback = window.setTimeout(() => next(duration), duration * 1000)
+      if (cancelled || finished) return
+      resumeAt = Math.max(resumeAt, audio?.currentTime ?? 0)
+      setRetry('file')
     }
     audio.addEventListener('loadedmetadata', play)
     audio.addEventListener('ended', ended)
     audio.addEventListener('error', failed)
-    retryPlayback.current = () => { void play() }
+    retryPlayback.current = () => {
+      if (audio.error && tracks[index]) audio.load()
+      else void play()
+    }
+    skipUnavailableTrack.current = () => {
+      if (audio.error && tracks[index]) next(tracks[index].durationSeconds ?? 0)
+    }
     const gesture = () => {
       if (audio.paused && !audio.error && audio.readyState >= 1 && tracks[index]) void play()
     }
@@ -95,7 +103,7 @@ function ListeningAudio({ tracks, state, onPlayStarted, onPlayCompleted }: ExamP
     return () => {
       cancelled = true
       retryPlayback.current = () => {}
-      window.clearTimeout(fallback)
+      skipUnavailableTrack.current = () => {}
       audio.removeEventListener('loadedmetadata', play)
       audio.removeEventListener('ended', ended)
       audio.removeEventListener('error', failed)
@@ -106,7 +114,14 @@ function ListeningAudio({ tracks, state, onPlayStarted, onPlayCompleted }: ExamP
   }, [])
   return <>
     <audio ref={audioRef} preload="auto" className="hidden" />
-    {retry && <button type="button" onClick={() => retryPlayback.current()}>Tiếp tục phần nghe</button>}
+    {retry === 'file' && (
+      <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+        <span role="alert">Không tải được tệp nghe.</span>
+        <button type="button" className="font-semibold underline" onClick={() => retryPlayback.current()}>Tải lại âm thanh</button>
+        <button type="button" className="underline" onClick={() => skipUnavailableTrack.current()}>Bỏ qua tệp này</button>
+      </div>
+    )}
+    {retry === 'play' && <button type="button" onClick={() => retryPlayback.current()}>Tiếp tục phần nghe</button>}
   </>
 }
 

@@ -1,11 +1,11 @@
 import nodemailer from 'nodemailer';
 import { mailSettings } from '../../config/env.ts';
 
-export async function sendPasswordLink(recipient: string, token: string, purpose: 'invite' | 'reset') {
+export async function sendPasswordResetLink(recipient: string, token: string) {
   const settings = mailSettings();
   const url = new URL(settings.pageUrl);
   url.searchParams.set('token', token);
-  const subject = purpose === 'invite' ? 'Kích hoạt tài khoản nhân sự' : 'Đặt lại mật khẩu học viên';
+  const subject = 'Đặt lại mật khẩu học viên';
   const transport = nodemailer.createTransport({
     url: settings.smtpUrl,
     connectionTimeout: 8000,

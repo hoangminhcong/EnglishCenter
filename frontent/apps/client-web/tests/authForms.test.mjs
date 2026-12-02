@@ -40,7 +40,7 @@ async function openForm(path) {
   router = createMemoryRouter([
     { path: '/login', element: createElement(AuthPage) },
     { path: '/register', element: createElement(AuthPage, { defaultTab: 'register' }) },
-    { path: '/student/dashboard', element: createElement('p', null, 'Student dashboard') },
+    { path: '/', element: createElement('p', null, 'Trang chủ') },
   ], { initialEntries: [path] })
   await act(async () => {
     root.render(createElement(StrictMode, null, createElement(RouterProvider, { router })))
@@ -122,7 +122,7 @@ test('registration validates all fields and rechecks confirmation against the la
 test('login sends current values and rememberMe once while a request is pending', async (t) => {
   let finishLogin
   const login = t.mock.method(globalThis, 'fetch', () => new Promise((resolve) => { finishLogin = resolve }))
-  t.mock.method(authService, 'checkSession', async () => ({ defaultLandingRoute: '/student/dashboard' }))
+  t.mock.method(authService, 'checkSession', async () => ({ defaultLandingRoute: '/' }))
   await openForm('/login')
   await fill({ 'login-identifier': 'old', 'login-password': 'oldpass' })
   await fill({ 'login-identifier': 'latest', 'login-password': 'Latest123' })
@@ -137,7 +137,7 @@ test('login sends current values and rememberMe once while a request is pending'
     identifier: 'latest', password: 'Latest123', rememberMe: false,
   })
   await act(async () => finishLogin(Response.json({ success: true })))
-  assert.equal(router.state.location.pathname, '/student/dashboard')
+  assert.equal(router.state.location.pathname, '/')
 })
 
 test('registration displays API errors and allows retry after a rejected request', async (t) => {
@@ -210,7 +210,7 @@ test('register, login, restore and logout use the server session', async (t) => 
   assert.equal(authSessionStore.getCurrentUser(), null)
   await fill({ 'login-password': 'Password123' })
   await submit('loginForm')
-  await waitFor(() => router.state.location.pathname === '/student/dashboard')
+  await waitFor(() => router.state.location.pathname === '/')
   assert.equal(authSessionStore.getCurrentUser().username, 'test.auth.form')
   await act(async () => { await authService.restoreSession() })
   assert.equal(authSessionStore.getCurrentUser().id, 'server-id')

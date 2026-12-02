@@ -23,8 +23,8 @@ export function initialAudio(parts: Part[]) {
   return states;
 }
 
-export function advance(attempt: ExamAttempt, test: PublicTest, patch: ExamProgress, now: Date) {
-  const parts = test.parts.filter(p => attempt.selectedParts.includes(p.partNumber));
+export function advance(attempt: ExamAttempt, examParts: Part[], patch: ExamProgress, now: Date) {
+  const parts = examParts.filter(p => attempt.selectedParts.includes(p.partNumber));
   const questions = new Map(parts.flatMap(p => p.questionGroups.flatMap(g => g.questions.map(q => [q.id, q] as const))));
   const steps = listeningSteps(parts);
   const pending = steps.find(step => {

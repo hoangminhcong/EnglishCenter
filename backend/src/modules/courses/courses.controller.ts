@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { sendSuccess } from '../../shared/utils/response.ts';
 import * as courses from './courses.service.ts';
-import type { CourseInput, CourseStatus } from './courses.schema.ts';
+import type { CourseContentInput, CourseInput, CourseStatus } from './courses.schema.ts';
 
 export async function listPublic(_req: Request, res: Response) {
   sendSuccess(res, await courses.listPublic(res.locals.query.featured));
@@ -23,4 +23,12 @@ export async function save(req: Request<{ id?: string }, unknown, CourseInput>, 
 }
 export async function setStatus(req: Request<{ id: string }, unknown, { status: CourseStatus }>, res: Response) {
   sendSuccess(res, await courses.setStatus(req.params.id, req.body.status));
+}
+
+export async function getContent(req: Request<{ id: string }>, res: Response) {
+  sendSuccess(res, await courses.getContent(req.params.id));
+}
+
+export async function saveContent(req: Request<{ id: string }, unknown, CourseContentInput>, res: Response) {
+  sendSuccess(res, await courses.saveContent(req.params.id, req.body));
 }

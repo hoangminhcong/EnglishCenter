@@ -8,8 +8,8 @@ const media = z.object({
   status: z.enum(['temporary', 'ready', 'failed']),
 });
 export const materialBody = z.object({
-  id: text.min(1).optional(), code: text.toUpperCase().min(1).max(64),
-  slug: text.toLowerCase().max(200).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  id: text.min(1).optional(), code: text.toUpperCase().min(1).max(64).default(''),
+  slug: text.toLowerCase().max(200).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).default(''),
   title: text.min(1).max(255), description: text,
   publicCategory: z.enum(['listening-reading', 'exam-review', 'internal-only']),
   format: z.enum(['PDF', 'DOCX', 'PPTX', 'XLSX', 'Audio', 'Video', 'Image']),

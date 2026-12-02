@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Eye, PauseCircle, Pencil, PlayCircle, Plus } from 'lucide-react'
+import { BookOpen, Eye, PauseCircle, Pencil, PlayCircle, Plus } from 'lucide-react'
 import type { CourseVisibilityStatus } from '@english-center/contracts'
 import {
   Badge,
@@ -22,10 +22,8 @@ import {
 import {
   formatDate,
   formatVnd,
-  isValidSlug,
   matchText,
   paginate,
-  slugifyVi,
 } from '@english-center/utils'
 import { ActionGuard } from '@/app/guards/ActionGuard'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -38,6 +36,8 @@ import type {
 import { toeicConfigApi } from '@/features/toeic-config/api/toeicConfigApi'
 import { hasPermission } from '@/services/permissions/permissions.config'
 import { MediaUploadBox } from '@/shared/components/MediaUploadBox'
+import { CourseContentEditor } from '@/features/courses/components/CourseContentEditor'
+import { MoneyField } from '@/shared/components/MoneyField'
 import { PageHeader } from '@/shared/components/PageHeader'
 import { ConfirmDialog } from '@/shared/feedback/ConfirmDialog'
 import { useToast } from '@/shared/feedback/useToast'
@@ -51,6 +51,10 @@ const STATUS_META: Record<
   paused: { label: 'Tạm dừng mở lớp', tone: 'warning' },
   draft: { label: 'Bản nháp', tone: 'info' },
   archived: { label: 'Đã lưu trữ', tone: 'neutral' },
+}
+
+type CourseForm = Omit<UpsertCourseInput, 'listedTuitionVnd'> & {
+  listedTuitionVnd: string
 }
 
 type CourseSortKey = 'order_asc' | 'tuition_asc' | 'tuition_desc' | 'sessions_desc'
@@ -74,10 +78,12 @@ export function CoursesPage() {
   } | null>(null)
   const [editorOpen, setEditorOpen] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [contentTarget, setContentTarget] = useState<ManagedCourseRecord | null>(null)
+  const [imageSaveBlocked, setImageSaveBlocked] = useState(false)
   const [thumbMedia, setThumbMedia] = useState<MediaRef | null>(null)
   const [highlightsText, setHighlightsText] = useState('')
 
-  const [formState, setFormState] = useState<UpsertCourseInput>({
+  const [formState, setFormState] = useState<CourseForm>({
     slug: '',
     code: '',
     name: '',
@@ -86,9 +92,8 @@ export function CoursesPage() {
     milestoneId: '',
     targetScoreLabel: '',
     level: '',
-    duration: '',
     sessionsCount: 24,
-    listedTuitionVnd: 0,
+    listedTuitionVnd: '',
     shortDescription: '',
     description: '',
     highlights: [],
@@ -102,21 +107,22 @@ export function CoursesPage() {
     queryFn: () => coursesApi.listCourses(),
   })
 
-  const { data: milestones = [] } = useQuery({
+  const milestonesQuery = useQuery({
     queryKey: ['staff', 'toeic-milestones'],
     queryFn: () => toeicConfigApi.listMilestones(),
+    enabled: editorOpen,
   })
 
-  const activeMilestones = useMemo(
-    () => milestones.filter((m) => m.isActive !== false),
-    [milestones],
-  )
+  const milestones = milestonesQuery.data ?? []
+  const previousMilestoneId = courses.find(course => course.id === formState.id)?.milestoneId
+  const milestoneOptions = milestones
+    .filter(m => m.isActive || m.id === previousMilestoneId)
+    .map(m => ({ value: m.id, label: m.isActive ? m.label : m.label + ' (ngừng áp dụng)' }))
 
   const invalidateCourseDependents = () => {
     void queryClient.invalidateQueries({ queryKey: ['staff', 'courses'] })
     void queryClient.invalidateQueries({ queryKey: ['staff', 'dashboard'] })
     void queryClient.invalidateQueries({ queryKey: ['staff', 'tuition-policies'] })
-    void queryClient.invalidateQueries({ queryKey: ['staff', 'sales'] })
     void queryClient.invalidateQueries({ queryKey: ['staff', 'training'] })
   }
 
@@ -164,8 +170,7 @@ export function CoursesPage() {
         return (
           matchText(c.name, search) ||
           matchText(c.code, search) ||
-          matchText(c.slug, search) ||
-          matchText(c.targetScoreLabel, search) ||
+            matchText(c.targetScoreLabel, search) ||
           matchText(c.level, search)
         )
       }
@@ -186,8 +191,8 @@ export function CoursesPage() {
   )
 
   const openCreateModal = () => {
-    const defaultMs = activeMilestones[0] ?? milestones[0]
     setFormError(null)
+    setImageSaveBlocked(false)
     setThumbMedia(null)
     setHighlightsText('')
     setFormState({
@@ -195,13 +200,12 @@ export function CoursesPage() {
       code: '',
       name: '',
       scheduleTitle: '',
-      scheduleSubtitle: defaultMs ? `(${defaultMs.label})` : '',
-      milestoneId: defaultMs?.id ?? '',
-      targetScoreLabel: defaultMs?.label ?? '',
+      scheduleSubtitle: '',
+      milestoneId: '',
+      targetScoreLabel: '',
       level: '',
-      duration: '',
       sessionsCount: 24,
-      listedTuitionVnd: 0,
+      listedTuitionVnd: '',
       shortDescription: '',
       description: '',
       highlights: [],
@@ -214,13 +218,14 @@ export function CoursesPage() {
 
   const openEditModal = (course: ManagedCourseRecord) => {
     setFormError(null)
+    setImageSaveBlocked(false)
     setThumbMedia(
       course.thumbnail
         ? {
             id: `thumb-${course.id}`,
             kind: 'image',
-            fileName: `${course.slug}.jpg`,
-            mimeType: 'image/jpeg',
+            fileName: `Ảnh đại diện · ${course.name}`,
+            mimeType: course.thumbnail.match(/^data:(image\/[^;]+);/)?.[1] || 'image/*',
             url: course.thumbnail,
             status: 'ready',
           }
@@ -237,9 +242,8 @@ export function CoursesPage() {
       milestoneId: course.milestoneId,
       targetScoreLabel: course.targetScoreLabel,
       level: course.level,
-      duration: course.duration,
       sessionsCount: course.sessionsCount,
-      listedTuitionVnd: course.listedTuitionVnd,
+      listedTuitionVnd: String(course.listedTuitionVnd || ''),
       shortDescription: course.shortDescription,
       description: course.description,
       highlights: course.highlights,
@@ -251,21 +255,18 @@ export function CoursesPage() {
   }
 
   const handleSave = () => {
-    const cleanSlug = slugifyVi(formState.slug || formState.name)
-    if (!formState.name.trim() || !formState.code.trim() || !cleanSlug) {
-      setFormError('Vui lòng nhập đầy đủ Tên khóa học, Mã khóa học và Đường dẫn slug.')
-      return
-    }
-    if (!isValidSlug(cleanSlug)) {
-      setFormError('Slug chỉ được chứa chữ thường không dấu (a–z), chữ số (0–9) và dấu gạch ngang (-).')
+    if (imageSaveBlocked || upsertMutation.isPending) return
+    if (!formState.name.trim()) {
+      setFormError('Vui lòng nhập tên khóa học.')
       return
     }
     if (formState.sessionsCount < 1) {
       setFormError('Số buổi học phải từ 1 buổi trở lên.')
       return
     }
-    if (formState.listedTuitionVnd < 0) {
-      setFormError('Học phí niêm yết không được nhỏ hơn 0.')
+    const listedTuitionVnd = Number(formState.listedTuitionVnd)
+    if (!Number.isSafeInteger(listedTuitionVnd) || listedTuitionVnd < 0) {
+      setFormError('Học phí phải là số nguyên không âm hợp lệ.')
       return
     }
     const highlights = highlightsText
@@ -275,7 +276,7 @@ export function CoursesPage() {
 
     upsertMutation.mutate({
       ...formState,
-      slug: cleanSlug,
+      listedTuitionVnd,
       scheduleTitle: formState.scheduleTitle.trim() || formState.name.trim(),
       scheduleSubtitle:
         formState.scheduleSubtitle.trim() ||
@@ -319,7 +320,7 @@ export function CoursesPage() {
           <InputField
             id="course-search"
             label="Tìm kiếm khóa học"
-            placeholder="Nhập tên khóa, mã FOUNDATION / SUBMARINE, trình độ hoặc mốc điểm..."
+            placeholder="Tìm theo tên khóa học, mã khóa, trình độ hoặc mốc điểm…"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)
@@ -392,9 +393,12 @@ export function CoursesPage() {
                           {course.isFeatured && <Badge tone="info">Nổi bật</Badge>}
                         </div>
                         <p className="text-xs text-[#64748B]">
-                          Mã: <strong className="whitespace-nowrap">{course.code}</strong> • Slug:{' '}
-                          <code className="whitespace-nowrap">/{course.slug}</code>
+                          Mã: <strong className="whitespace-nowrap">{course.code}</strong>
                         </p>
+                        <button type="button" onClick={() => setContentTarget(course)}
+                          className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#2878B8] hover:underline">
+                          <BookOpen className="h-3.5 w-3.5" /> Nội dung chi tiết
+                        </button>
                       </DataTableCell>
                       <DataTableCell className="whitespace-nowrap">
                         <div className="flex flex-col items-start gap-1">
@@ -404,7 +408,6 @@ export function CoursesPage() {
                       </DataTableCell>
                       <DataTableCell className="whitespace-nowrap">
                         <p className="font-semibold text-[#243B53]">{course.sessionsCount} buổi</p>
-                        <p className="text-xs text-[#64748B]">{course.duration}</p>
                       </DataTableCell>
                       <DataTableCell className="whitespace-nowrap">
                         <span className="font-bold text-[#2878B8]">
@@ -473,6 +476,9 @@ export function CoursesPage() {
           />
         </>
       )}
+
+      {contentTarget && <CourseContentEditor course={contentTarget} canEdit={hasPermission(user, 'courses.update')}
+        onClose={() => setContentTarget(null)} />}
 
       {/* Modal chi tiết */}
       <Modal
@@ -543,14 +549,14 @@ export function CoursesPage() {
       <Modal
         open={editorOpen}
         title={formState.id ? 'Chỉnh sửa khóa học' : 'Thêm khóa học TOEIC mới'}
-        onClose={() => setEditorOpen(false)}
+        onClose={() => { if (!upsertMutation.isPending) setEditorOpen(false) }}
         maxWidthClassName="max-w-2xl"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setEditorOpen(false)}>
+            <Button variant="secondary" disabled={upsertMutation.isPending} onClick={() => setEditorOpen(false)}>
               Hủy
             </Button>
-            <Button onClick={handleSave} loading={upsertMutation.isPending}>
+            <Button onClick={handleSave} disabled={imageSaveBlocked} loading={upsertMutation.isPending}>
               {formState.id ? 'Lưu thay đổi' : 'Tạo khóa học'}
             </Button>
           </>
@@ -573,30 +579,9 @@ export function CoursesPage() {
                 setFormState((prev) => ({
                   ...prev,
                   name: nextName,
-                  slug: prev.id ? prev.slug : slugifyVi(nextName),
                 }))
               }}
               placeholder="Nhập tên khóa học"
-            />
-            <InputField
-              id="cf-code"
-              label="Mã khóa học *"
-              value={formState.code}
-              onChange={(e) => setFormState((prev) => ({ ...prev, code: e.target.value }))}
-              placeholder="VD: TOEIC-450"
-            />
-            <InputField
-              id="cf-slug"
-              label="Đường dẫn Slug (/courses/:slug) *"
-              value={formState.slug}
-              disabled={Boolean(formState.id)}
-              hint={
-                formState.id
-                  ? 'Giữ cố định đường dẫn khóa học đã tạo để bảo toàn liên kết tra cứu.'
-                  : undefined
-              }
-              onChange={(e) => setFormState((prev) => ({ ...prev, slug: slugifyVi(e.target.value) }))}
-              placeholder="toeic-450"
             />
             <InputField
               id="cf-level"
@@ -605,28 +590,33 @@ export function CoursesPage() {
               onChange={(e) => setFormState((prev) => ({ ...prev, level: e.target.value }))}
               placeholder="VD: Trung cấp (350 → 450+)"
             />
-            <SelectField
-              id="cf-milestone"
-              label="Mốc đầu ra chuẩn"
-              value={formState.milestoneId}
-              placeholder={
-                milestones.length === 0 ? '-- Chưa có mốc đầu ra --' : '-- Chọn mốc đầu ra --'
-              }
-              onChange={(e) => {
-                const msId = e.target.value
-                const found = milestones.find((m) => m.id === msId)
-                setFormState((prev) => ({
-                  ...prev,
-                  milestoneId: msId,
-                  targetScoreLabel: found?.label ?? prev.targetScoreLabel,
-                  scheduleSubtitle: found ? `(${found.label})` : prev.scheduleSubtitle,
-                }))
-              }}
-              options={(activeMilestones.length > 0 ? activeMilestones : milestones).map((m) => ({
-                value: m.id,
-                label: `${m.code} – ${m.label}`,
-              }))}
-            />
+            <div>
+              <SelectField
+                id="cf-milestone"
+                label="Mốc đầu ra chuẩn"
+                value={formState.milestoneId}
+                disabled={milestonesQuery.isPending || milestonesQuery.isError || !milestoneOptions.length}
+                placeholder={milestonesQuery.isPending ? 'Đang tải mốc đầu ra…' : milestonesQuery.isError ? 'Không tải được mốc đầu ra' :
+                  !milestoneOptions.length ? 'Chưa có mốc đang áp dụng' : 'Chọn mốc đầu ra'}
+                onChange={(event) => {
+                  const selected = milestones.find(m => m.id === event.target.value)
+                  const label = selected?.label ?? ''
+                  setFormState(prev => ({
+                    ...prev,
+                    milestoneId: selected?.id ?? '',
+                    targetScoreLabel: label,
+                    scheduleSubtitle: prev.scheduleSubtitle && prev.scheduleSubtitle !== `(${prev.targetScoreLabel})`
+                      ? prev.scheduleSubtitle : label ? `(${label})` : '',
+                  }))
+                }}
+                options={milestoneOptions}
+              />
+              {milestonesQuery.isError && <button type="button" className="mt-1 text-xs font-semibold text-[#2878B8] underline"
+                onClick={() => void milestonesQuery.refetch()}>Tải lại danh sách mốc</button>}
+              {milestonesQuery.isSuccess && !milestoneOptions.length && <p className="mt-1 text-xs text-[#64748B]">
+                Bạn có thể thêm hoặc bật mốc trong Cấu hình TOEIC.
+              </p>}
+            </div>
             <InputField
               id="cf-sessions"
               label="Tổng số buổi học *"
@@ -640,44 +630,12 @@ export function CoursesPage() {
                 }))
               }
             />
-            <InputField
-              id="cf-duration"
-              label="Nhãn thời lượng"
-              value={formState.duration}
-              onChange={(e) => setFormState((prev) => ({ ...prev, duration: e.target.value }))}
-              placeholder="3 tháng (32 buổi)"
-            />
-            <InputField
+            <MoneyField
               id="cf-tuition"
               label="Học phí niêm yết tham chiếu (VNĐ)"
-              type="number"
-              min={0}
               step={100000}
               value={formState.listedTuitionVnd}
-              onChange={(e) =>
-                setFormState((prev) => ({
-                  ...prev,
-                  listedTuitionVnd: Math.max(0, Number(e.target.value) || 0),
-                }))
-              }
-            />
-            <InputField
-              id="cf-sch-title"
-              label="Tiêu đề hiển thị trên Lịch khai giảng"
-              value={formState.scheduleTitle}
-              onChange={(e) =>
-                setFormState((prev) => ({ ...prev, scheduleTitle: e.target.value }))
-              }
-              placeholder="Mặc định lấy theo Tên khóa học"
-            />
-            <InputField
-              id="cf-sch-sub"
-              label="Nhãn phụ trên Lịch khai giảng"
-              value={formState.scheduleSubtitle}
-              onChange={(e) =>
-                setFormState((prev) => ({ ...prev, scheduleSubtitle: e.target.value }))
-              }
-              placeholder="(450+ TOEIC)"
+              onChange={value => setFormState(prev => ({ ...prev, listedTuitionVnd: value }))}
             />
             <SelectField
               id="cf-status"
@@ -697,7 +655,25 @@ export function CoursesPage() {
                 { value: 'archived', label: 'Lưu trữ (Archived)' },
               ]}
             />
-            <div className="flex items-end pb-2">
+            <InputField
+              id="cf-sch-title"
+              label="Tiêu đề hiển thị trên Lịch khai giảng"
+              value={formState.scheduleTitle}
+              onChange={(e) =>
+                setFormState((prev) => ({ ...prev, scheduleTitle: e.target.value }))
+              }
+              placeholder="Mặc định lấy theo Tên khóa học"
+            />
+            <InputField
+              id="cf-sch-sub"
+              label="Nhãn phụ trên Lịch khai giảng"
+              value={formState.scheduleSubtitle}
+              onChange={(e) =>
+                setFormState((prev) => ({ ...prev, scheduleSubtitle: e.target.value }))
+              }
+              placeholder="(450+ TOEIC)"
+            />
+            <div className="flex items-end pb-2 sm:col-span-2">
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#243B53]">
                 <input
                   type="checkbox"
@@ -717,7 +693,7 @@ export function CoursesPage() {
               htmlFor="cf-short"
               className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-[#243B53]"
             >
-              Mô tả tóm tắt
+              Mô tả tóm tắt trên thẻ khóa học
             </label>
             <textarea
               id="cf-short"
@@ -732,28 +708,10 @@ export function CoursesPage() {
 
           <div>
             <label
-              htmlFor="cf-desc"
-              className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-[#243B53]"
-            >
-              Mô tả chi tiết chương trình đào tạo
-            </label>
-            <textarea
-              id="cf-desc"
-              rows={3}
-              value={formState.description}
-              onChange={(e) =>
-                setFormState((prev) => ({ ...prev, description: e.target.value }))
-              }
-              className="w-full rounded-xl border border-[#DCEAF3] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#75BDEB]"
-            />
-          </div>
-
-          <div>
-            <label
               htmlFor="cf-highlights"
               className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-[#243B53]"
             >
-              Điểm nổi bật (Mỗi dòng 1 ý)
+              Điểm nổi bật trên thẻ khóa học (mỗi dòng một ý)
             </label>
             <textarea
               id="cf-highlights"
@@ -767,6 +725,9 @@ export function CoursesPage() {
           <MediaUploadBox
             label="Ảnh đại diện khóa học"
             kind="image"
+            persistImage
+            disabled={upsertMutation.isPending}
+            onImageSaveBlockedChange={setImageSaveBlocked}
             value={thumbMedia}
             onChange={setThumbMedia}
           />

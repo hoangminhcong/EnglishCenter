@@ -1,3 +1,4 @@
+import { withoutPermission } from '../helpers/without-permission.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -60,10 +61,8 @@ test('staff learning materials and public article catalog', { skip: !dbEnabled &
   const password = 'Material#1357', hash = await hashPassword(password);
   await pool.query(`INSERT INTO branches(id,code,name,short_label,address,district,city,phone)
     VALUES($1,'home','Hà Nội','HN','','','',''),($2,'far','Đà Nẵng','DN','','','','')`, [home, far]);
-  await pool.query("INSERT INTO roles(code,name,portal_type) VALUES('ADMIN','Admin','STAFF'),('ACADEMIC','Editor','STAFF')");
+  await pool.query("INSERT INTO roles(code,name,portal_type) VALUES('ADMIN','Admin','STAFF')");
   await seedRolePermissions(pool);
-  await pool.query(`INSERT INTO role_permissions(role_id,permission_id) SELECT r.id,p.id FROM roles r,permissions p
-    WHERE r.code='ACADEMIC' AND p.code IN ('materials.view','materials.create','materials.update')`);
   async function staff(name: string, role: string, scope: string, branch: string) {
     const id = randomUUID();
     await pool.query("INSERT INTO user_accounts(id,username,email,password_hash,account_type) VALUES($1,$2,$3,$4,'STAFF')",
@@ -75,7 +74,7 @@ test('staff learning materials and public article catalog', { skip: !dbEnabled &
     return expect(await http('/auth/login', undefined, { identifier: name, password })).accessToken as string;
   }
   const admin = await staff('admin13', 'ADMIN', 'ALL', home);
-  const editor = await staff('editor13', 'ACADEMIC', 'BRANCH', home);
+  const editor = await staff('editor13', 'ADMIN', 'BRANCH', home);
   const other = await staff('other13', 'ADMIN', 'BRANCH', far);
   await pool.query("INSERT INTO course_catalogs(id,code,slug,name,target_score_label,status) VALUES($1,'LR13','lr13','LR','650','ACTIVE')", [course]);
   async function offering(code: string, branch: string) {
@@ -98,7 +97,7 @@ test('staff learning materials and public article catalog', { skip: !dbEnabled &
     assert.equal(saved.targetRefLabel, draft.targetRefLabel);
     expect(await http(articles + '/' + draft.slug), 404);
     expect(await save({ ...draft, id: randomUUID() }, editor, saved.id), 400);
-    expect(await save({ ...draft, status: 'published' }, editor, saved.id), 403);
+    expect(await withoutPermission('materials.publish', () => save({ ...draft, status: 'published' }, editor, saved.id)), 403);
     for (const attachment of [null, { ...media, status: 'failed' }, { ...media, status: 'temporary' },
       { ...media, url: 'blob:https://staff.example/preview' }, { ...media, url: '//other.test/x' }, { ...media, url: 'javascript:void(0)' }]) {
       expect(await save({ ...draft, status: 'published', media: attachment }, admin, saved.id), 400);
@@ -114,7 +113,7 @@ test('staff learning materials and public article catalog', { skip: !dbEnabled &
     assert.ok(article.publishedDate);
     assert.equal(article.contentBlocks[0].text, draft.description);
     expect(await http(articles + '/' + draft.slug + '?category=student'), 404);
-    expect(await save({ ...draft, status: 'published', title: 'Sửa' }, editor, saved.id), 403);
+    expect(await withoutPermission('materials.publish', () => save({ ...draft, status: 'published', title: 'Sửa' }, editor, saved.id)), 403);
     expect(await save({ ...draft, status: 'hidden' }, admin, saved.id));
     assert.deepEqual(expect(await http(articles)), []);
     expect(await http(articles + '/' + draft.slug), 404);

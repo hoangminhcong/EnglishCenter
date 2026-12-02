@@ -128,11 +128,19 @@ export const attemptApi = {
     attemptId: string,
     reason: 'submitted' | 'expired' = 'submitted',
   ): Promise<TestAttemptResult> {
-    const result = await httpClient.post<TestAttemptResult>(
-      API_ENDPOINTS.testOnline.submitAttempt(attemptId),
-      { reason },
-    )
-    invalidateTestOnlineQueries()
+    let result: TestAttemptResult
+    try {
+      result = await httpClient.post<TestAttemptResult>(API_ENDPOINTS.testOnline.submitAttempt(attemptId), { reason })
+    } catch (error) {
+      if (!(error instanceof ApiClientError) || (error.status >= 400 && error.status < 500) ||
+        error.code === 'CONFIG_ERROR' || error.code === 'REQUEST_ABORTED') throw error
+      // Phản hồi có thể bị mất sau khi giao dịch chấm đã hoàn tất.
+      let recorded: TestAttemptResult | null = null
+      if (navigator.onLine !== false) recorded = await attemptApi.getAttemptResult(attemptId)
+      if (!recorded) throw new Error('Chưa xác nhận được kết quả. Khi có kết nối, bấm gửi lại để kiểm tra cùng lượt thi.')
+      result = recorded
+    }
+    void queryClient.invalidateQueries({ queryKey: CLIENT_QUERY_KEYS.testOnline.all, refetchType: 'none' })
     return result
   },
 

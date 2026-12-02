@@ -20,5 +20,4 @@ toeicConfigRouter.post('/conversions/:id/activate', activate, controller.activat
 toeicConfigRouter.get('/milestones', view, controller.listMilestones);
 toeicConfigRouter.post('/milestones', create, validateBody(milestoneBody), controller.saveMilestone);
 toeicConfigRouter.put('/milestones/:id', requireGlobalPermission('toeic_config.update'), validateBody(milestoneBody), controller.saveMilestone);
-toeicConfigRouter.get('/lookup', requireAnyPermission('toeic_config.view', 'sales.courses.view',
-  'sales.registrations.view', 'grades.view', 'tests.view'), controller.lookup);
+toeicConfigRouter.get('/lookup', requireAnyPermission('toeic_config.view', 'tests.view'), controller.lookup);

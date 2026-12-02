@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { permissionScopeSchema } from '../../shared/types/permission-scope.ts';
-import { ACCOUNT_STATUSES, ACCOUNT_TYPES, ROLES } from '../../shared/constants/roles.js';
+import { ACCOUNT_STATUSES, ACCOUNT_TYPES } from '../../shared/constants/roles.js';
 
 export const createStudentInputSchema = z.object({
   fullName: z.string().trim().min(2).max(150),
@@ -27,7 +27,6 @@ export const userIdentityRecordSchema = z.object({
   displayName: z.string(),
   phone: z.string(),
   avatarUrl: z.string().nullable(),
-  role: z.enum(ROLES),
   studentProfileId: z.string().uuid().nullable(),
   studentCode: z.string().nullable(),
   createdAt: z.string(),
@@ -36,7 +35,7 @@ export const userIdentityRecordSchema = z.object({
 
 export type UserIdentityRecord = z.infer<typeof userIdentityRecordSchema>;
 
-export const staffRoleSchema = z.enum(['ADMIN', 'SALES', 'ACADEMIC', 'ACCOUNTANT', 'TEACHER']);
+export const staffRoleSchema = z.enum(['ADMIN']);
 export type StaffRole = z.infer<typeof staffRoleSchema>;
 export const scopeTypeSchema = permissionScopeSchema.shape.type;
 export type ScopeType = z.infer<typeof scopeTypeSchema>;
@@ -67,15 +66,13 @@ const staffEmployeeSchema = z.object({
   fullName: z.string(),
   phone: z.string(),
   email: z.string(),
-  profileType: z.enum(['EMPLOYEE', 'TEACHER']),
+  profileType: z.enum(['EMPLOYEE']),
   branchId: z.uuid(),
   branchName: z.string(),
   departmentId: z.uuid(),
   departmentName: z.string(),
   jobTitle: z.string().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE']),
-  verifiedToeicScore: z.number().optional(),
-  specializations: z.array(z.string()),
 });
 
 export type StaffGrant = z.infer<typeof staffGrantSchema>;

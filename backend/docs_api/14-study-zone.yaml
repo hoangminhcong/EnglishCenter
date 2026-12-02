@@ -728,8 +728,6 @@ components:
     StaffLearningSaveSzExerciseCreateBody:
       type: object
       required:
-      - code
-      - slug
       - title
       - category
       - status
@@ -767,8 +765,6 @@ components:
     StaffLearningSaveSzExerciseUpdateBody:
       type: object
       required:
-      - code
-      - slug
       - title
       - category
       - status
@@ -812,7 +808,7 @@ components:
         description: {type: string}
     StaffLearningUpsertSzTopicCreateBody:
       type: object
-      required: [title, slug, category, shortDescription, level, orderNumber, isPublished]
+      required: [title, category, shortDescription, level, orderNumber, isPublished]
       properties:
         title: {type: string}
         slug: {type: string}
@@ -826,7 +822,7 @@ components:
         id: {type: string}
     StaffLearningUpsertSzTopicUpdateBody:
       type: object
-      required: [title, slug, category, shortDescription, level, orderNumber, isPublished]
+      required: [title, category, shortDescription, level, orderNumber, isPublished]
       properties:
         title: {type: string}
         slug: {type: string}

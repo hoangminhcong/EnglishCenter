@@ -1,4 +1,3 @@
-import type { StudentTuitionOverviewDto } from '@english-center/contracts'
 import type {
   QuestionAnswerKey,
   StudyExercise,
@@ -462,46 +461,6 @@ export const fixtureStudyTopic: StudyTopic = {
       questionCount: 4,
       durationMinutes: 10,
       level: 'Trung cấp (450–600+)',
-    },
-  ],
-}
-
-export const fixtureStudentTuitionOverview: StudentTuitionOverviewDto = {
-  studentId: 'stu-tuition-01',
-  studentCode: 'HV-2026-001',
-  totalReceivableVnd: 4_500_000,
-  totalPaidConfirmedVnd: 3_000_000,
-  totalRemainingVnd: 1_500_000,
-  items: [
-    {
-      receivableId: 'rcv-fx-01',
-      receivableCode: 'CN-2026-001',
-      courseId: 'crs-toeic-600',
-      courseName: 'TOEIC Bứt Phá 600+',
-      classId: 'cls-toeic-600-01',
-      classCode: 'T600-K12',
-      branchName: 'Cơ sở Quận 1',
-      listedTuitionVnd: 5_000_000,
-      discountAmountVnd: 500_000,
-      discountReason: 'Ưu đãi đăng ký sớm',
-      totalReceivableVnd: 4_500_000,
-      paidConfirmedVnd: 3_000_000,
-      pendingVerificationVnd: 500_000,
-      remainingVnd: 1_500_000,
-      dueDate: '2026-12-15',
-      status: 'PartiallyPaid',
-      receipts: [
-        {
-          id: 'rcp-fx-01',
-          receiptNumber: 'PT-2026-0001',
-          transactionCode: 'GD-2026-0001',
-          amountVnd: 3_000_000,
-          paymentMethod: 'bank_transfer',
-          paidAt: '2026-11-20T09:00:00.000Z',
-          issuedAt: '2026-11-20T09:15:00.000Z',
-          reasonContent: 'Thu học phí đợt 1 lớp T600-K12',
-        },
-      ],
     },
   ],
 }

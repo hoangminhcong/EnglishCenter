@@ -26,8 +26,8 @@ export async function create(input: BranchInput, scope: PermissionScope, db: DbC
 }
 
 export async function update(code: string, input: BranchInput, scope: PermissionScope, db: DbClient = pool) {
-  if (code !== input.id) throw AppError.badRequest('Mã cơ sở trên URL và trong nội dung phải trùng nhau.');
-  const branch = await repository.update(input, allowedBranchIds(scope), db);
+  if (input.id && code !== input.id) throw AppError.badRequest('Mã cơ sở trên URL và trong nội dung phải trùng nhau.');
+  const branch = await repository.update({ ...input, id: code }, allowedBranchIds(scope), db);
   if (!branch) {
     if (scope.type === 'BRANCH') throw AppError.forbidden('Cơ sở nằm ngoài phạm vi được phép cập nhật.');
     throw AppError.notFound('Không tìm thấy cơ sở.');

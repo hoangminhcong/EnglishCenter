@@ -29,9 +29,7 @@ export const tuitionApi = {
     input: UpsertTuitionPolicyInput,
     _actorLabel: string,
   ): Promise<TuitionPolicyRecord> {
-    if (!input.policyCode.trim()) {
-      throw new StaffApiClientError('Vui lòng nhập mã chính sách học phí.', 400)
-    }
+    const { policyCode: _code, ...payload } = input
     if (!input.courseId.trim()) {
       throw new StaffApiClientError('Vui lòng chọn khóa học áp dụng.', 400)
     }
@@ -51,12 +49,12 @@ export const tuitionApi = {
     if (input.id) {
       return staffHttpClient.put<TuitionPolicyRecord>(
         STAFF_API_ENDPOINTS.tuitionPolicies.detail(input.id),
-        input,
+        payload,
       )
     }
     return staffHttpClient.post<TuitionPolicyRecord>(
       STAFF_API_ENDPOINTS.tuitionPolicies.list,
-      input,
+      payload,
     )
   },
 

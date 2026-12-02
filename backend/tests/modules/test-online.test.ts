@@ -163,6 +163,11 @@ test('TOEIC public catalog, owned attempts, progress, grading and history', { sk
     expect(await patch({ action: 'confirm_part_intro', partNumber: 5, firstQuestionId: read.id }));
     expect(await patch({ answers: { [listen.id]: listen.b } }), 409);
     expect(await patch({ answers: { [read.id]: read.b }, currentQuestionId: read.id }));
+    expect(await patch({ currentQuestionId: skip.id, flaggedQuestionIds: [listen.id, skip.id] }));
+    const saved = expect(await http(path, guest));
+    assert.equal(saved.currentQuestionId, skip.id);
+    assert.deepEqual(saved.answers, { [listen.id]: listen.a, [read.id]: read.b });
+    assert.deepEqual(saved.flaggedQuestionIds, [listen.id, skip.id]);
     expect(await patch({ flaggedQuestionIds: [randomUUID()] }), 400);
     expect(await http(path + '/submit', guest, { reason: 'expired' }), 409);
   });
@@ -182,6 +187,7 @@ test('TOEIC public catalog, owned attempts, progress, grading and history', { sk
     assert.equal(score.reviews[listen.id].isFlagged, true);
     assert.equal(score.reviews[read.id].correctOptionId, read.a);
     assert.equal(score.reviews[skip.id].selectedOptionId, null);
+    assert.equal(score.reviews[skip.id].isFlagged, true);
     assert.deepEqual(score.strongParts, [1]);
     assert.deepEqual(score.improvementParts, [5]);
     assert.deepEqual(expect(await http(path + '/result', guest)), result);

@@ -17,9 +17,13 @@ export async function activeIds(owner: ExamOwner, filter: { slug?: string; defin
     ORDER BY a.started_at DESC,a.id`, [owner.userId, owner.guestHash, filter.slug, filter.definition, Boolean(filter.elapsedOnly)]);
   return rows.map(r => r.id);
 }
-export async function lockAttempt(id: string, owner: ExamOwner, db: DbClient = pool) {
-  const { rowCount } = await db.query(`SELECT 1 FROM test_attempts a WHERE ${owned} AND a.id=$3 FOR UPDATE`, [owner.userId, owner.guestHash, id]);
-  return Boolean(rowCount);
+export async function lockAttempt(id: string, owner: ExamOwner, includeParts: boolean, db: DbClient = pool) {
+  const parts = includeParts ? `CASE WHEN a.status='IN_PROGRESS' THEN (
+    SELECT jsonb_agg(p.data ORDER BY p.part_number) FROM test_online_parts p WHERE p.test_version_id=a.test_version_id
+  ) END` : 'NULL';
+  const { rows } = await db.query<{ parts: unknown }>(`SELECT ${parts} AS parts FROM test_attempts a
+    WHERE ${owned} AND a.id=$3 FOR UPDATE OF a`, [owner.userId, owner.guestHash, id]);
+  return rows[0];
 }
 const withResult = `CASE WHEN r.attempt_id IS NOT NULL THEN jsonb_build_object(
   'testSlug',a.attempt->'testSlug','testCode',a.attempt->'testCode','testTitle',a.attempt->'testTitle',
@@ -47,18 +51,19 @@ export async function save(before: ExamAttempt, next: ExamAttempt, db: DbClient 
   const flags = new Set(next.flaggedQuestionIds), previousFlags = new Set(before.flaggedQuestionIds);
   const touched = new Set([...Object.keys(next.answers).filter(id => next.answers[id] !== before.answers[id]),
   ...next.flaggedQuestionIds.filter(id => !previousFlags.has(id)), ...before.flaggedQuestionIds.filter(id => !flags.has(id))]);
-  if (touched.size) {
-    const items = Array.from(touched, id => ({ id, choice: next.answers[id], flag: flags.has(id) }));
-    await db.query(`INSERT INTO student_answers(attempt_id,question_id,selected_option_id,is_flagged)
-      SELECT $1,id,choice,flag FROM jsonb_to_recordset($2::jsonb) AS input(id uuid,choice uuid,flag boolean)
-      ON CONFLICT(attempt_id,question_id) DO UPDATE SET selected_option_id=excluded.selected_option_id,is_flagged=excluded.is_flagged`,
-      [next.id, JSON.stringify(items)]);
-  }
-  await db.query(`UPDATE test_attempts SET current_part_number=$2,current_question_id=$3,current_stage=$4,deadline_at=$5,
+  const items = Array.from(touched, id => ({ id, choice: next.answers[id], flag: flags.has(id) }));
+  await db.query(`WITH saved AS (
+    UPDATE test_attempts SET current_part_number=$2,current_question_id=$3,current_stage=$4,deadline_at=$5,
     timer_paused_at=$6,introduced_parts=$7,flagged_question_ids=$8,audio_states=$9,listening_completed=$10,
-    listening_just_completed_notice=$11 WHERE id=$1`,
+    listening_just_completed_notice=$11 WHERE id=$1 RETURNING id
+  )
+  INSERT INTO student_answers(attempt_id,question_id,selected_option_id,is_flagged)
+  SELECT saved.id,input.id,input.choice,input.flag FROM saved
+  CROSS JOIN jsonb_to_recordset($12::jsonb) AS input(id uuid,choice uuid,flag boolean)
+  ON CONFLICT(attempt_id,question_id) DO UPDATE SET selected_option_id=excluded.selected_option_id,is_flagged=excluded.is_flagged`,
     [next.id, next.currentPartNumber, next.currentQuestionId, next.currentStage.toUpperCase(), next.deadlineAt,
-    next.timerPausedAt, next.introducedParts, next.flaggedQuestionIds, next.audioStates, next.listeningCompleted, !!next.listeningJustCompletedNotice]);
+    next.timerPausedAt, next.introducedParts, next.flaggedQuestionIds, next.audioStates, next.listeningCompleted,
+    !!next.listeningJustCompletedNotice, JSON.stringify(items)]);
 }
 export async function discard(id: string, db: DbClient = pool) {
   await db.query("UPDATE test_attempts SET status='DISCARDED',submitted_at=clock_timestamp(),timer_paused_at=NULL WHERE id=$1", [id]);

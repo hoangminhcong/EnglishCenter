@@ -40,6 +40,7 @@ export const CLIENT_QUERY_KEYS = {
     testBySlug: (slug: string) => ['test-online', 'test-slug', slug] as const,
     attemptSession: (scope: string, attemptId: string) => ['test-online', 'attempt-session', scope, attemptId] as const,
     attemptResult: (scope: string, attemptId: string) => ['test-online', 'attempt-result', scope, attemptId] as const,
+    submittedResult: (scope: string, attemptId: string) => ['test-online', 'just-submitted', scope, attemptId] as const,
     history: (
       studentScope: string,
       filters: {
@@ -52,9 +53,5 @@ export const CLIENT_QUERY_KEYS = {
       },
     ) => ['test-online', 'history', studentScope, filters] as const,
     historyDetail: (scope: string, attemptId: string) => ['test-online', 'history-detail', scope, attemptId] as const,
-  },
-  studentPortal: {
-    dataset: (studentId: string) => ['student-portal', 'dataset', studentId] as const,
-    tuition: (userId: string) => ['student-portal', 'tuition', userId] as const,
   },
 } as const

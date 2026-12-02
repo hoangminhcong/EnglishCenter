@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { pool, inTransaction, type DbClient } from '../../config/db.ts';
 import { toeicParts } from '../../shared/constants/toeic-parts.ts';
 import { AppError } from '../../shared/errors/app-error.ts';
-import { requireAcademicAccess } from '../../shared/types/academic-access.ts';
-import { checkBodyId, type SalesAccess } from '../../shared/types/sales-access.ts';
+import { requireContentAccess } from '../../shared/types/content-access.ts';
+import { checkBodyId, type ContentAccess } from '../../shared/types/content-access.ts';
 import { getActiveConversion, getAuthoringScale } from '../toeic-config/toeic-config.service.ts';
 import * as repo from './test-authoring.repository.ts';
 import { editableBody, type Editable, type DraftInput, type SaveInput, type Status } from './test-authoring.schema.ts';
@@ -36,17 +36,17 @@ function record(row: repo.RecordRow) {
   };
 }
 
-async function accessible(id: string, access: SalesAccess, db: DbClient) {
+async function accessible(id: string, access: ContentAccess, db: DbClient) {
   const row = await repo.find(id, db);
   if (!row) throw AppError.notFound('Không tìm thấy đề thi TOEIC.');
-  requireAcademicAccess(access, row);
+  requireContentAccess(access, row);
   return row;
 }
 
-export async function list(access: SalesAccess, db: DbClient = pool) {
+export async function list(access: ContentAccess, db: DbClient = pool) {
   return (await repo.list(access, db)).map(record);
 }
-export async function detail(id: string, access: SalesAccess, db: DbClient = pool) {
+export async function detail(id: string, access: ContentAccess, db: DbClient = pool) {
   return record(await accessible(id, access, db));
 }
 
@@ -54,16 +54,16 @@ async function checkNames(id: string | null, draft: DraftInput, db: DbClient) {
   if (await repo.namesInUse(id, draft.code, draft.slug, db)) throw AppError.conflict('Mã đề hoặc đường dẫn đã được sử dụng.');
 }
 
-async function createForAuthor(input: Editable, access: SalesAccess, db: DbClient) {
+async function createForAuthor(input: Editable, access: ContentAccess, db: DbClient) {
   const owner = await repo.author(access.userId, db);
   if (!owner) throw AppError.forbidden();
-  requireAcademicAccess(access, owner);
-  await checkNames(null, input, db);
+  requireContentAccess(access, owner);
+  if (input.code || input.slug) await checkNames(null, input, db);
   const id = await repo.create(input, access.userId, db);
   return record((await repo.find(id, db))!);
 }
 
-export async function create(input: DraftInput, access: SalesAccess, db: DbClient = pool) {
+export async function create(input: DraftInput, access: ContentAccess, db: DbClient = pool) {
   return inTransaction(async tx => {
     const scale = await getAuthoringScale(undefined, tx);
     return createForAuthor({
@@ -137,20 +137,21 @@ function checkRevision(row: repo.RecordRow, expected?: string) {
   if (expected && expected !== row.updated_at) throw AppError.conflict('Đề đã được chỉnh sửa. Hãy mở lại bản mới nhất.');
 }
 
-export async function save(id: string, input: SaveInput, access: SalesAccess, db: DbClient = pool) {
+export async function save(id: string, input: SaveInput, access: ContentAccess, db: DbClient = pool) {
   checkBodyId(id, input.id);
   return inTransaction(async tx => {
     await repo.lock(id, tx);
     const row = await accessible(id, access, tx);
     checkRevision(row, input.updatedAt);
-    const { draft } = prepare(input, false);
+    const metadata = row.authoring_draft ?? row.metadata;
+    const { draft } = prepare({ ...input, code: input.code || metadata.code, slug: input.slug || metadata.slug }, false);
     await checkNames(id, draft, tx);
     await repo.saveDraft(id, draft, row.protected, tx);
     return { saved: record((await repo.find(id, tx))!), forkedNewVersion: row.protected && !row.authoring_draft };
   }, db);
 }
 
-export async function workingDraft(id: string, discard: boolean, access: SalesAccess, db: DbClient = pool) {
+export async function workingDraft(id: string, discard: boolean, access: ContentAccess, db: DbClient = pool) {
   return inTransaction(async tx => {
     await repo.lock(id, tx);
     const row = await accessible(id, access, tx);
@@ -160,7 +161,7 @@ export async function workingDraft(id: string, discard: boolean, access: SalesAc
   }, db);
 }
 
-export async function clone(id: string, access: SalesAccess, db: DbClient = pool) {
+export async function clone(id: string, access: ContentAccess, db: DbClient = pool) {
   return inTransaction(async tx => {
     const source = await accessible(id, access, tx);
     const { draft } = prepare(source.authoring_draft ?? current(source), false);
@@ -181,15 +182,13 @@ export async function clone(id: string, access: SalesAccess, db: DbClient = pool
         }
       }
     }
-    const suffix = '-copy-' + randomUUID().slice(0, 8);
     return createForAuthor({
-      ...draft, answerKeys: keys, code: draft.code.slice(0, 64 - suffix.length) + suffix.toUpperCase(),
-      slug: draft.slug.slice(0, 200 - suffix.length).replace(/-+$/, '') + suffix, title: draft.title.slice(0, 241) + ' (Bản sao)'
+      ...draft, answerKeys: keys, code: '', slug: '', title: draft.title.slice(0, 241) + ' (Bản sao)'
     }, access, tx);
   }, db);
 }
 
-export async function changeStatus(id: string, status: Status, access: SalesAccess,
+export async function changeStatus(id: string, status: Status, access: ContentAccess,
   publication?: { changeNote: string; expectedUpdatedAt?: string }, db: DbClient = pool) {
   return inTransaction(async tx => {
     await repo.lock(id, tx);

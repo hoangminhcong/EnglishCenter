@@ -26,7 +26,7 @@ import {
   Pagination,
   SelectField,
 } from '@english-center/ui'
-import { matchText, paginate, slugifyVi, toSafeHttpUrl } from '@english-center/utils'
+import { matchText, paginate, toSafeHttpUrl } from '@english-center/utils'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useStaffAuth } from '@/features/auth/hooks/useStaffAuth'
 import { coursesApi } from '@/features/courses/api/coursesApi'
@@ -285,33 +285,10 @@ export function MaterialsPage() {
   }
 
   const handleSave = () => {
-    const normalizedCode = formState.code.trim().toUpperCase()
-    const normalizedSlug = slugifyVi(
-      formState.slug || formState.title || formState.code,
-    )
-
-    if (!formState.title.trim() || !normalizedCode || !normalizedSlug) {
-      setFormError('Vui lòng nhập đầy đủ Mã học liệu, Tiêu đề và Đường dẫn Slug hợp lệ.')
+    if (!formState.title.trim()) {
+      setFormError('Vui lòng nhập tiêu đề học liệu.')
       return
     }
-
-    if (
-      materials.some(
-        (m) => m.id !== formState.id && m.code.trim().toUpperCase() === normalizedCode,
-      )
-    ) {
-      setFormError(`Mã học liệu "${normalizedCode}" đã tồn tại.`)
-      return
-    }
-    if (
-      materials.some(
-        (m) => m.id !== formState.id && m.slug.trim().toLowerCase() === normalizedSlug,
-      )
-    ) {
-      setFormError(`Đường dẫn Slug "${normalizedSlug}" đã tồn tại.`)
-      return
-    }
-
     if (formState.accessScope === 'by_course' && !formState.courseId?.trim()) {
       setFormError('Vui lòng chọn Khóa học áp dụng.')
       return
@@ -331,8 +308,6 @@ export function MaterialsPage() {
 
     saveMutation.mutate({
       ...formState,
-      code: normalizedCode,
-      slug: normalizedSlug,
       status: effectiveStatus,
       courseId: formState.accessScope === 'by_course' ? formState.courseId : undefined,
       classId: formState.accessScope === 'by_class' ? formState.classId : undefined,
@@ -477,8 +452,7 @@ export function MaterialsPage() {
                       <DataTableCell>
                         <p className="font-bold text-[#243B53]">{item.title}</p>
                         <p className="text-xs text-[#64748B]">
-                          Mã: <strong className="whitespace-nowrap">{item.code}</strong> •{' '}
-                          <code>/{item.slug}</code>
+                          Mã: <strong className="whitespace-nowrap">{item.code}</strong>
                         </p>
                         <p className="mt-0.5 text-xs text-[#64748B]">{item.description}</p>
                       </DataTableCell>
@@ -659,22 +633,6 @@ export function MaterialsPage() {
           )}
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <InputField
-              id="mf-code"
-              label="Mã học liệu"
-              value={formState.code}
-              placeholder="VD: DOC-TOEIC-01"
-              onChange={(e) => setFormState({ ...formState, code: e.target.value })}
-            />
-            <InputField
-              id="mf-slug"
-              label="Đường dẫn Slug"
-              value={formState.slug}
-              onChange={(e) =>
-                setFormState({ ...formState, slug: slugifyVi(e.target.value) })
-              }
-              placeholder="Tự động tạo từ tiêu đề/mã nếu để trống"
-            />
             <div className="sm:col-span-2">
               <InputField
                 id="mf-title"
@@ -801,7 +759,7 @@ export function MaterialsPage() {
               onChange={(e) =>
                 setFormState({ ...formState, targetRefLabel: e.target.value })
               }
-              placeholder="VD: Lớp EC-S01 hoặc /tai-lieu/listening-reading"
+              placeholder="VD: Học viên lớp TOEIC cơ bản"
             />
             <SelectField
               id="mf-status"

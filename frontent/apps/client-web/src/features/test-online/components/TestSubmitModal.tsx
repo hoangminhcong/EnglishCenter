@@ -121,7 +121,7 @@ export default function TestSubmitModal({
             onClick={onConfirmSubmit}
             className="rounded-md bg-[#75BDEB] px-5 py-2.5 text-sm font-semibold uppercase tracking-wide text-white shadow-2xs transition hover:bg-[#5aaee3] disabled:opacity-60"
           >
-            {submitting ? 'ĐANG GỬI...' : 'GỬI BÀI NGAY'}
+            {submitting ? 'ĐANG NỘP…' : 'GỬI BÀI NGAY'}
           </button>
 
           <button

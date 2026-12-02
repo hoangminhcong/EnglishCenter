@@ -23,6 +23,7 @@ interface TestQuestionRendererProps {
   /** Khi truyền singleQuestionId (Part 1, 2, 5 hoặc Xem kết quả "Theo câu"), chỉ hiển thị 1 câu hỏi đó trên khung chuẩn 2 cột */
   singleQuestionId?: string
   answers: Record<string, string>
+  answersDisabled?: boolean
   flaggedQuestionIds: string[]
   audioGroupState?: AudioGroupState
   mode: 'exam' | 'review'
@@ -78,17 +79,13 @@ function dedupeByUrl<T extends { url: string }>(items: T[]): T[] {
   })
 }
 
-/**
- * Bộ hiển thị câu hỏi giữ nguyên KHUNG 2 CỘT đồng nhất ở tất cả các Part (Part 1 – Part 7):
- * - Mỗi câu hỏi đều hỗ trợ 3 thành phần: `questionText` (câu hỏi) + `audioUrl` (âm thanh) + `imageUrl` (ảnh), kèm `passageText` nếu là đoạn văn nhóm.
- * - Câu nào khuyết phần nào (không có chữ câu hỏi, không có ảnh hoặc không có âm thanh) sẽ tự động ẩn phần khuyết đó mà VẪN GIỮ NGUYÊN KHUNG 2 CỘT, không làm vỡ hay co giật bố cục.
- */
 export default function TestQuestionRenderer({
   part,
   group,
   activeQuestionId,
   singleQuestionId,
   answers,
+  answersDisabled = false,
   flaggedQuestionIds,
   audioGroupState,
   mode,
@@ -366,7 +363,7 @@ export default function TestQuestionRenderer({
   }
 
   // =========================================================================
-  // 2. CHẾ ĐỘ ĐANG LÀM BÀI THI (`mode === 'exam'`) - KHUNG 2 CỘT ĐỒNG NHẤT CHO MỌI PART
+  // 2. CHẾ ĐỘ ĐANG LÀM BÀI THI (`mode === 'exam'`)
   // =========================================================================
   return (
     <div className="ec-reading-font">
@@ -382,7 +379,6 @@ export default function TestQuestionRenderer({
       )}
 
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[minmax(0,11fr)_minmax(0,10fr)]">
-        {/* KHUNG TRÁI: Luôn giữ nguyên khung ở mọi Part 1–7 kể cả khi câu khuyết chữ / khuyết ảnh */}
         <div className="flex min-h-[240px] flex-col gap-4 rounded-lg border border-[#EEF4F8] border-r-4 border-r-[#75BDEB] bg-[#FAFBFD] p-5 lg:sticky lg:top-20 lg:max-h-[74vh] lg:overflow-y-auto">
           {singleQuestion ? (
             <span className="text-[16px] font-bold text-[#1E293B]">
@@ -397,12 +393,7 @@ export default function TestQuestionRenderer({
           )}
 
           {leftImages.map((img) => (
-            <ImageViewer
-              key={img.id}
-              src={img.url}
-              alt={img.alt}
-              caption={img.caption}
-            />
+            <ImageViewer key={img.id} src={img.url} alt={img.alt} caption={img.caption} />
           ))}
 
           {leftPassages.map((p) => (
@@ -417,24 +408,15 @@ export default function TestQuestionRenderer({
               {p.content}
             </div>
           ))}
-
-          {leftQuestionTexts.map((qt) => (
-            <p
-              key={qt.id}
-              className="whitespace-pre-line text-[16px] font-normal leading-[1.72] text-[#1E293B] sm:text-[16.5px]"
-            >
-              {qt.content}
-            </p>
-          ))}
         </div>
 
-        {/* KHUNG PHẢI: Danh sách phương án lựa chọn A, B, C, D */}
-        <div className="flex min-h-[240px] flex-col gap-5">
+        <div className="flex min-h-[240px] min-w-0 flex-col gap-5">
           {questionsToRender.map((question) => {
             const selectedOptionId = answers[question.id]
             const isFlagged = flaggedSet.has(question.id)
             const isCurrent = activeQuestionId === question.id
-            const qMedia = isSingleQuestionFrame ? null : normalizeQuestionMedia(question)
+            const qMedia = singleQMedia ?? normalizeQuestionMedia(question)
+            const questionImages = isSingleQuestionFrame ? [] : qMedia.images
 
             return (
               <div
@@ -448,7 +430,7 @@ export default function TestQuestionRenderer({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[16px] font-bold text-[#1E293B]">
-                    {question.questionNumber}.
+                    Câu {question.questionNumber}.
                   </span>
 
                   <button
@@ -467,10 +449,9 @@ export default function TestQuestionRenderer({
                   </button>
                 </div>
 
-                {/* Trong cụm nhiều câu (Part 3, 4, 6, 7): hiển thị câu hỏi / ảnh riêng của từng câu nếu có */}
-                {qMedia && (qMedia.images.length > 0 || qMedia.texts.length > 0) && (
+                {(questionImages.length > 0 || qMedia.texts.length > 0) && (
                   <div className="mt-3 flex flex-col gap-3">
-                    {qMedia.images.map((img) => (
+                    {questionImages.map((img) => (
                       <ImageViewer
                         key={img.id}
                         src={img.url}
@@ -496,6 +477,7 @@ export default function TestQuestionRenderer({
                       key={opt.id}
                       option={opt}
                       isSelected={selectedOptionId === opt.id}
+                      disabled={answersDisabled}
                       onSelect={(optId) => onSelectAnswer(question.id, optId)}
                     />
                   ))}

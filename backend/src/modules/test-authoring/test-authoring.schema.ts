@@ -9,7 +9,7 @@ const partNumber = positive.max(7);
 const status = z.enum(['draft', 'published', 'hidden', 'archived']);
 
 export const createBody = z.object({
-  code: text.toUpperCase().min(1).max(64), slug: text.toLowerCase().max(200).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  code: text.toUpperCase().min(1).max(64).default(''), slug: text.toLowerCase().max(200).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).default(''),
   title: text.min(1).max(255), collectionGroup: text.max(120), durationMinutes: positive,
   testType: z.enum(['Full Test 7 Parts', 'Mini Test', 'Luyện chuyên sâu']),
   difficulty: z.enum(['Cơ bản (350+)', 'Trung cấp (550+)', 'Khá (650+)', 'Nâng cao (750+)', 'Nâng cao (850+)', 'Chuyên sâu (850+)']),

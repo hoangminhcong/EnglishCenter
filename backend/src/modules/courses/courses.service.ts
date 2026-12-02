@@ -1,7 +1,7 @@
 import { inTransaction, pool, type DbClient } from '../../config/db.ts';
 import { AppError } from '../../shared/errors/app-error.ts';
 import * as courses from './courses.repository.ts';
-import type { CourseInput, CourseStatus } from './courses.schema.ts';
+import type { CourseContentInput, CourseInput, CourseStatus } from './courses.schema.ts';
 
 export const { listManaged, listLookup } = courses;
 export function listPublic(featured?: boolean, db: DbClient = pool) {
@@ -42,4 +42,20 @@ export async function setStatus(id: string, status: CourseStatus, db: DbClient =
   const course = await courses.setStatus(id, status, db);
   if (!course) throw AppError.notFound('Không tìm thấy khóa học.');
   return course;
+}
+
+export async function getContent(id: string, db: DbClient = pool) {
+  const content = await courses.readContent(id, db);
+  if (!content) throw AppError.notFound('Không tìm thấy khóa học.');
+  return content;
+}
+
+export async function saveContent(id: string, input: CourseContentInput, db: DbClient = pool) {
+  return inTransaction(async client => {
+    if (!await courses.writeContent(id, input, client)) {
+      await getContent(id, client);
+      throw AppError.conflict('Khóa học vừa được cập nhật. Mở lại nội dung chi tiết để lấy bản mới nhất.');
+    }
+    return getContent(id, client);
+  }, db);
 }

@@ -8,9 +8,9 @@ interface CourseOutcomesProps {
 }
 
 export default function CourseOutcomes({ courseName, expectedOutcomes }: CourseOutcomesProps) {
-  if (!expectedOutcomes || expectedOutcomes.items.length === 0) return null
-
+  if (!expectedOutcomes) return null
   const hasMedia = Boolean(expectedOutcomes.media?.thumbnailUrl || expectedOutcomes.media?.videoUrl)
+  if (!expectedOutcomes.items.length && !hasMedia) return null
 
   return (
     <section className="border-t border-white/25 bg-[#75BDEB] py-14 text-white sm:py-20">
@@ -18,7 +18,7 @@ export default function CourseOutcomes({ courseName, expectedOutcomes }: CourseO
         {/* Tiêu đề căn giữa bám sát hình tham khảo số 3 */}
         <div className="mb-12 text-center">
           <CourseSectionTitle variant="on-blue">
-            {expectedOutcomes.heading || 'ĐẦU RA KỲ VỌNG CỦA KHÓA'}
+            ĐẦU RA KỲ VỌNG CỦA KHÓA
           </CourseSectionTitle>
         </div>
 

@@ -1,3 +1,4 @@
+import { withoutPermission } from '../helpers/without-permission.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -61,10 +62,8 @@ test('TOEIC draft authoring and immutable publication', { skip: !dbEnabled && 'S
   const password = 'TestAuthor#1357', hash = await hashPassword(password);
   await pool.query(`INSERT INTO branches(id,code,name,short_label,address,district,city,phone)
     VALUES($1,'home','Hà Nội','HN','','','',''),($2,'far','Đà Nẵng','DN','','','','')`, [home, far]);
-  await pool.query("INSERT INTO roles(code,name,portal_type) VALUES('ADMIN','Admin','STAFF'),('ACADEMIC','Editor','STAFF')");
+  await pool.query("INSERT INTO roles(code,name,portal_type) VALUES('ADMIN','Admin','STAFF')");
   await seedRolePermissions(pool);
-  await pool.query(`INSERT INTO role_permissions(role_id,permission_id) SELECT r.id,p.id FROM roles r,permissions p
-    WHERE r.code='ACADEMIC' AND p.code IN ('tests.view','tests.create','tests.update')`);
   async function staff(name: string, role: string, scope: string, branch: string) {
     const id = randomUUID();
     await pool.query("INSERT INTO user_accounts(id,username,email,password_hash,account_type) VALUES($1,$2,$3,$4,'STAFF')",
@@ -76,7 +75,7 @@ test('TOEIC draft authoring and immutable publication', { skip: !dbEnabled && 'S
     return expect(await http('/auth/login', undefined, { identifier: name, password })).accessToken as string;
   }
   const admin = await staff('admin15', 'ADMIN', 'ALL', home);
-  const editor = await staff('editor15', 'ACADEMIC', 'BRANCH', home);
+  const editor = await staff('editor15', 'ADMIN', 'BRANCH', home);
   const other = await staff('other15', 'ADMIN', 'BRANCH', far);
   const scale = randomUUID(), conversion = randomUUID(), replacement = randomUUID();
   await pool.query("INSERT INTO score_scale_versions(id,version_code,title,status) VALUES($1,'LR-15','LR','ACTIVE')", [scale]);
@@ -118,8 +117,8 @@ test('TOEIC draft authoring and immutable publication', { skip: !dbEnabled && 'S
     expect(await save(draft, other), 403);
     expect(await http(url + '/working-draft', other, {}), 403);
     expect(await status('published', other), 403);
-    expect(await publish(editor), 403);
-    expect(await status('hidden', editor), 403);
+    expect(await withoutPermission('tests.publish', () => publish(editor)), 403);
+    expect(await withoutPermission('tests.publish', () => status('hidden', editor)), 403);
     expect(await save({ ...draft, id: randomUUID() }), 400);
     expect(await publish(), 400);
     expect(await status('published'), 400);
@@ -157,7 +156,13 @@ test('TOEIC draft authoring and immutable publication', { skip: !dbEnabled && 'S
     expect(await save({ ...await read(), parts: [part], answerKeys: keys }));
     expect(await publish(), 409);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM test_versions WHERE test_id=$1', [created.id])).rows[0].n, 0);
+    const scaleReady = async () => {
+      const { scales } = expect(await http('/staff/config/toeic/lookup', editor));
+      return scales.find((item: { id: string }) => item.id === scale)?.publicationReady;
+    };
+    assert.equal(await scaleReady(), false);
     await addConversion(conversion, 'C-15');
+    assert.equal(await scaleReady(), true);
     const initial = await read();
     const sent = await Promise.all([publish(admin, { expectedUpdatedAt: initial.updatedAt }), publish(admin, { expectedUpdatedAt: initial.updatedAt })]);
     assert.deepEqual(sent.map(r => r.status).sort(), [200, 409]);
@@ -295,4 +300,20 @@ test('TOEIC draft authoring and immutable publication', { skip: !dbEnabled && 'S
     assert.deepEqual(live.answerKeys, keys);
     assert.equal((await pool.query('SELECT status FROM test_versions WHERE id=$1', [version.rows[0].id])).rows[0].status, 'DRAFT');
   });
+
+  await t.test('draft, edit and clone use database-generated identifiers', async () => {
+    const draft = expect(await http(path, editor, { ...input, title: 'Đề nghe', code: undefined, slug: undefined }), 201);
+    assert.match(draft.code, /^DE-\d+$/);
+    assert.equal(draft.slug, 'de-nghe-' + draft.code.toLowerCase());
+    const draftUrl = path + '/' + draft.id;
+    expect(await http(draftUrl, editor, { ...draft, title: 'Đề nghe mới', code: undefined, slug: undefined }, 'PUT'));
+    const updated = expect(await http(draftUrl, editor));
+    assert.equal(updated.code, draft.code);
+    assert.equal(updated.slug, draft.slug);
+    const clone = expect(await http(draftUrl + '/clone', editor, {}), 201);
+    assert.match(clone.code, /^DE-\d+$/);
+    assert.notEqual(clone.code, draft.code);
+    assert.notEqual(clone.slug, draft.slug);
+  });
+
 });

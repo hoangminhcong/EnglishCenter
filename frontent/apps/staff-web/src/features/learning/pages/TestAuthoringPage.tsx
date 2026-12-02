@@ -75,8 +75,8 @@ export function TestAuthoringPage() {
     queryFn: () => testAuthoringApi.listTests(),
   })
 
-  const { data: scales = [] } = useQuery({
-    queryKey: ['staff', 'toeic-config', 'lookup'],
+  const { data: scales, isError: scalesFailed } = useQuery({
+    queryKey: ['staff', 'toeic-lookup'],
     queryFn: () => toeicConfigApi.lookup(),
     select: (lookup) => lookup.scales,
   })
@@ -183,7 +183,7 @@ export function TestAuthoringPage() {
       setPublishConfirmOpen(false)
       notify({
         tone: 'error',
-        title: 'Xuất bản bị từ chối bởi Validator',
+        title: 'Không thể xuất bản đề thi',
         description: err instanceof Error ? err.message : 'Đề thi chưa đủ điều kiện.',
       })
     },
@@ -208,25 +208,29 @@ export function TestAuthoringPage() {
   const selectedPart =
     draft.parts.find((p) => p.partNumber === selectedPartNum) ?? draft.parts[0]!
 
-  const scaleOptions = (() => {
-    const opts =
-      scales.length > 0
-        ? scales.map((sc) => ({
-            value: sc.versionCode,
-            label: `${sc.versionCode} – ${sc.name}${sc.status === 'active' ? ' (Đang áp dụng)' : ''}`,
-          }))
-        : [{ value: '', label: 'Chưa có thang điểm đang áp dụng' }]
-    if (
-      draft.scoreScaleVersionCode &&
-      !opts.some((o) => o.value === draft.scoreScaleVersionCode)
-    ) {
-      opts.unshift({
-        value: draft.scoreScaleVersionCode,
-        label: `${draft.scoreScaleVersionCode} (Hiện gắn kèm)`,
-      })
+  const publishableScales = (scales ?? []).filter((scale) => scale.publicationReady)
+  const hasPublishableScale = publishableScales.some((scale) => scale.versionCode === draft.scoreScaleVersionCode)
+  let scaleError: string | null = null
+  if (hasCandidate && !hasPublishableScale) {
+    if (scalesFailed && !scales) {
+      scaleError = 'Không tải được cấu hình thang điểm TOEIC.'
+    } else if (scales && publishableScales.length === 0) {
+      scaleError = 'Cần kích hoạt thang điểm TOEIC Listening & Reading và bảng quy đổi gắn với thang điểm đó.'
+    } else if (scales) {
+      scaleError = 'Chọn thang điểm TOEIC có bảng quy đổi đang áp dụng trong tab Thông tin đề thi.'
     }
-    return opts
-  })()
+  }
+  if (scaleError) {
+    validation.errors.push({ id: 'err-score-scale', severity: 'error', message: scaleError })
+  }
+
+  const scaleOptions = publishableScales.map((scale) => ({
+    value: scale.versionCode,
+    label: `${scale.versionCode} – ${scale.name} (Đang áp dụng)`,
+  }))
+  if (draft.scoreScaleVersionCode && !hasPublishableScale) {
+    scaleOptions.unshift({ value: draft.scoreScaleVersionCode, label: `${draft.scoreScaleVersionCode} (Hiện gắn kèm)` })
+  }
 
   const rejectFailedMedia = (mediaStatus?: string): boolean => {
     if (mediaStatus === 'failed') {
@@ -523,6 +527,7 @@ export function TestAuthoringPage() {
               <Button
                 variant="secondary"
                 loading={saveMutation.isPending}
+                disabled={publishMutation.isPending}
                 onClick={() => saveMutation.mutate()}
               >
                 <Save className="h-4 w-4" />
@@ -536,7 +541,8 @@ export function TestAuthoringPage() {
 
             <ActionGuard permission="tests.publish">
               <Button
-                disabled={validation.errors.length > 0 || !canPublish || (!hasCandidate && draft.status === 'published')}
+                disabled={validation.errors.length > 0 || !canPublish || saveMutation.isPending ||
+                  publishMutation.isPending || (hasCandidate ? !scales : draft.status === 'published')}
                 onClick={() => setPublishConfirmOpen(true)}
               >
                 <CheckCircle2 className="h-4 w-4" />
@@ -588,18 +594,6 @@ export function TestAuthoringPage() {
           <div className="space-y-4 rounded-2xl border border-[#DCEAF3] bg-white p-5 shadow-2xs lg:col-span-7">
             <h2 className="text-base font-extrabold text-[#243B53]">Thông tin chung & Cấu hình đề</h2>
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <InputField
-                label="Mã đề thi"
-                disabled={!canUpdate}
-                value={draft.code}
-                onChange={(e) => setDraft({ ...draft, code: e.target.value })}
-              />
-              <InputField
-                label="Slug đường dẫn"
-                disabled={!canUpdate}
-                value={draft.slug}
-                onChange={(e) => setDraft({ ...draft, slug: e.target.value })}
-              />
               <div className="sm:col-span-2">
                 <InputField
                   label="Tên đề thi"
@@ -651,6 +645,7 @@ export function TestAuthoringPage() {
               />
               <div className="sm:col-span-2">
                 <SelectField
+                  id="test-score-scale"
                   label="Khung thang điểm TOEIC gắn kèm"
                   disabled={!canUpdate}
                   value={draft.scoreScaleVersionCode}
@@ -658,6 +653,8 @@ export function TestAuthoringPage() {
                     setDraft({ ...draft, scoreScaleVersionCode: e.target.value })
                   }
                   options={scaleOptions}
+                  placeholder="Chọn khung thang điểm TOEIC"
+                  error={scaleError}
                 />
               </div>
             </div>

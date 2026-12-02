@@ -4,7 +4,7 @@ export const policyStatusBody = z.object({ status: z.enum(['draft', 'active', 'e
 const date = z.iso.date().refine(value => !value.startsWith('0000'), 'Năm phải lớn hơn 0.');
 export const policyBody = policyStatusBody.extend({
   id: z.string().min(1).optional(),
-  policyCode: z.string().trim().toUpperCase().min(1).max(64),
+  policyCode: z.string().trim().toUpperCase().min(1).max(64).default(''),
   courseId: z.string().trim().min(1),
   courseName: z.string(),
   listedTuitionVnd: z.int().positive(),

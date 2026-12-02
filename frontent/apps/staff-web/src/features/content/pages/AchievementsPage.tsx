@@ -20,10 +20,8 @@ import {
 } from '@english-center/ui'
 import {
   getTodayIsoInVietnam,
-  isValidSlug,
   matchText,
   paginate,
-  slugifyVi,
 } from '@english-center/utils'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useStaffAuth } from '@/features/auth/hooks/useStaffAuth'
@@ -252,21 +250,12 @@ export function AchievementsPage() {
   }
 
   const handleSave = () => {
-    const normalizedSlug = slugifyVi(formState.slug || formState.studentFullName)
-    if (!formState.studentFullName.trim() || !normalizedSlug || !isValidSlug(normalizedSlug)) {
-      setFormError('Vui lòng nhập Họ tên học viên và Đường dẫn Slug hợp lệ.')
+    if (!formState.studentFullName.trim()) {
+      setFormError('Vui lòng nhập họ tên học viên.')
       return
     }
     if (!formState.courseId.trim()) {
       setFormError('Vui lòng chọn khóa học đã theo học.')
-      return
-    }
-    if (
-      items.some(
-        (a) => a.id !== formState.id && a.slug.trim().toLowerCase() === normalizedSlug,
-      )
-    ) {
-      setFormError(`Slug bài vinh danh "${normalizedSlug}" đã tồn tại.`)
       return
     }
     if (
@@ -300,7 +289,6 @@ export function AchievementsPage() {
     const totalScore = formState.listeningScore + formState.readingScore
     saveMutation.mutate({
       ...formState,
-      slug: normalizedSlug,
       status: effectiveStatus,
       totalScore,
       publishedDate: formState.publishedDate || getTodayIsoInVietnam(),
@@ -580,21 +568,9 @@ export function AchievementsPage() {
                 setFormState({
                   ...formState,
                   studentFullName: name,
-                  slug: formState.id
-                    ? formState.slug
-                    : slugifyVi(
-                        `${name}-${formState.listeningScore + formState.readingScore}-toeic`,
-                      ),
+
                 })
               }}
-            />
-            <InputField
-              id="af-slug"
-              label="Slug bài vinh danh"
-              value={formState.slug}
-              onChange={(e) =>
-                setFormState({ ...formState, slug: slugifyVi(e.target.value) })
-              }
             />
             <SelectField
               id="af-course"

@@ -38,7 +38,6 @@ export interface UpsertCourseInput {
   milestoneId: string
   targetScoreLabel: string
   level: string
-  duration: string
   sessionsCount: number
   listedTuitionVnd: number
   shortDescription: string

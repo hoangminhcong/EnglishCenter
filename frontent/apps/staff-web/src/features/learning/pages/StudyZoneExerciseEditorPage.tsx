@@ -24,7 +24,6 @@ import {
   SelectField,
 } from '@english-center/ui'
 import { STUDY_LEVELS, type StudyLevel } from '@english-center/contracts'
-import { slugifyVi } from '@english-center/utils'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useStaffAuth } from '@/features/auth/hooks/useStaffAuth'
 import {
@@ -259,7 +258,7 @@ export function StudyZoneExerciseEditorPage() {
 
       <PageHeader
         title={draft.title}
-        description={`Mã bài: ${draft.code} • Danh mục: /study-zone/${draft.category} • Luyện tập: /study-zone/practice/${draft.id} • Chủ đề: ${draft.topicTitle}`}
+        description={`Mã bài: ${draft.code} • Chủ đề: ${draft.topicTitle}`}
         badge={<Badge tone={currentBadge.tone}>{currentBadge.label}</Badge>}
         actions={
           <div className="flex flex-wrap gap-2">
@@ -320,20 +319,6 @@ export function StudyZoneExerciseEditorPage() {
           Thông tin bài luyện tập & Trạng thái phát hành
         </h2>
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-          <InputField
-            label="Mã bài luyện tập"
-            disabled={!canUpdate}
-            value={draft.code}
-            onChange={(e) => setDraft({ ...draft, code: e.target.value })}
-          />
-          <InputField
-            label="Mã định danh Slug"
-            disabled={!canUpdate}
-            value={draft.slug}
-            onChange={(e) =>
-              setDraft({ ...draft, slug: slugifyVi(e.target.value) })
-            }
-          />
           <SelectField
             label="Trạng thái phát hành"
             disabled={!canUpdate || !canPublish}

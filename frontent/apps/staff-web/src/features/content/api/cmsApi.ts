@@ -2,8 +2,6 @@ import {
   getTodayIsoInVietnam,
   isIsoDateExpiredInVietnam,
   isValidEmail,
-  isValidSlug,
-  slugifyVi,
   toSafeHttpUrl,
 } from '@english-center/utils'
 import { type CenterInfoSettings } from '@/config/center.config'
@@ -66,7 +64,7 @@ export const cmsApi = {
         input,
       )
     }
-    return staffHttpClient.post<ManagedBranchRecord>(STAFF_API_ENDPOINTS.cms.branches, input)
+    return staffHttpClient.post<ManagedBranchRecord>(STAFF_API_ENDPOINTS.cms.branches, { ...input, id: undefined })
   },
 
   async listNews(): Promise<ManagedNewsRecord[]> {
@@ -76,9 +74,8 @@ export const cmsApi = {
   async upsertNews(
     input: Omit<ManagedNewsRecord, 'id' | 'updatedAt'> & { id?: string },
   ): Promise<ManagedNewsRecord> {
-    const normalizedSlug = slugifyVi(input.slug || input.title)
-    if (!input.title.trim() || !normalizedSlug || !isValidSlug(normalizedSlug)) {
-      throw new StaffApiClientError('Tiêu đề và Đường dẫn Slug bài viết không hợp lệ.', 400)
+    if (!input.title.trim()) {
+      throw new StaffApiClientError('Tiêu đề bài viết không hợp lệ.', 400)
     }
     if (input.blocks.length === 0) {
       throw new StaffApiClientError('Bài viết tin tức phải có ít nhất 1 khối nội dung.', 400)
@@ -114,7 +111,7 @@ export const cmsApi = {
     const sanitized = {
       ...input,
       title: input.title.trim(),
-      slug: normalizedSlug,
+      slug: undefined,
     }
 
     if (input.id) {
@@ -133,9 +130,8 @@ export const cmsApi = {
   async upsertJob(
     input: Omit<ManagedJobRecord, 'id' | 'updatedAt'> & { id?: string },
   ): Promise<ManagedJobRecord> {
-    const normalizedSlug = slugifyVi(input.slug || input.title)
-    if (!input.title.trim() || !normalizedSlug || !isValidSlug(normalizedSlug)) {
-      throw new StaffApiClientError('Chức danh tuyển dụng và Đường dẫn Slug không hợp lệ.', 400)
+    if (!input.title.trim()) {
+      throw new StaffApiClientError('Chức danh tuyển dụng không hợp lệ.', 400)
     }
     if (input.description.length === 0 || input.requirements.length === 0) {
       throw new StaffApiClientError(
@@ -156,7 +152,7 @@ export const cmsApi = {
     const sanitized = {
       ...input,
       title: input.title.trim(),
-      slug: normalizedSlug,
+      slug: undefined,
     }
 
     if (input.id) {
@@ -175,9 +171,8 @@ export const cmsApi = {
   async upsertAchievement(
     input: AchievementInput,
   ): Promise<ManagedAchievementRecord> {
-    const normalizedSlug = slugifyVi(input.slug || input.studentFullName)
-    if (!input.studentFullName.trim() || !normalizedSlug || !isValidSlug(normalizedSlug)) {
-      throw new StaffApiClientError('Vui lòng nhập Họ tên học viên và Đường dẫn Slug hợp lệ.', 400)
+    if (!input.studentFullName.trim()) {
+      throw new StaffApiClientError('Vui lòng nhập Họ tên học viên hợp lệ.', 400)
     }
 
     if (
@@ -211,7 +206,7 @@ export const cmsApi = {
     const sanitized = {
       ...input,
       studentFullName: input.studentFullName.trim(),
-      slug: normalizedSlug,
+      slug: undefined,
       totalScore: input.listeningScore + input.readingScore,
     }
 

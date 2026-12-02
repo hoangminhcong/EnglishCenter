@@ -1,13 +1,3 @@
--- =============================================================================
--- LIVE DATABASE SCHEMA (Single Source of Truth)
--- Đồng bộ 100% với: src/db/migrations/001..007
--- Tổng cộng: 65 bảng nghiệp vụ & kiểm toán phủ kín toàn hệ thống English Center
--- =============================================================================
-
--- =============================================================================
--- Migration 001: Core Infrastructure, Auth, RBAC, Branches & Course Catalog
--- =============================================================================
-
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE OR REPLACE FUNCTION set_updated_at()
@@ -70,7 +60,7 @@ FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE TABLE roles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   code VARCHAR(40) NOT NULL UNIQUE
-    CHECK (code IN ('ADMIN', 'SALES', 'ACCOUNTANT', 'ACADEMIC', 'TEACHER', 'STUDENT')),
+    CHECK (code IN ('ADMIN', 'STUDENT')),
   name VARCHAR(120) NOT NULL,
   portal_type VARCHAR(20) NOT NULL
     CHECK (portal_type IN ('STAFF', 'CLIENT')),
@@ -518,10 +508,11 @@ BEFORE UPDATE ON classes
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- 20. Hồ sơ học viên (Student Profiles)
+CREATE SEQUENCE student_code_number;
 CREATE TABLE student_profiles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID UNIQUE REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  student_code VARCHAR(50) NOT NULL UNIQUE,
+  student_code VARCHAR(50) NOT NULL UNIQUE DEFAULT ('HV-' || extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::text || '-' || to_char(nextval('student_code_number'),'FM000000')),
   full_name VARCHAR(150) NOT NULL,
   phone VARCHAR(30) NOT NULL,
   email VARCHAR(255),
@@ -539,7 +530,6 @@ CREATE TABLE student_profiles (
   goal_total_score INTEGER NOT NULL DEFAULT 0 CHECK (goal_total_score >= 0),
   commitment_summary JSONB,
   expected_start_month VARCHAR(7),
-  source_registration_id UUID,
   status VARCHAR(30) NOT NULL DEFAULT 'WAITING_PLACEMENT'
     CHECK (status IN ('WAITING_PLACEMENT', 'STUDYING', 'HOLD', 'COMPLETED', 'DROPPED')),
   note TEXT,
@@ -590,490 +580,6 @@ CREATE TRIGGER trg_student_achievements_updated_at
 BEFORE UPDATE ON student_achievements
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- =============================================================================
--- Migration 003: Sales CRM, Consultations & Course Registrations
--- =============================================================================
-
--- 22. Khách hàng tiềm năng (Leads)
-CREATE TABLE leads (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  full_name VARCHAR(150) NOT NULL,
-  phone VARCHAR(30) NOT NULL,
-  email VARCHAR(255),
-  facebook_url TEXT,
-  school_or_work VARCHAR(255),
-  learning_need TEXT NOT NULL DEFAULT '',
-  current_level_note TEXT,
-  target_goal_note TEXT,
-  preferred_contact_time VARCHAR(120),
-  interested_course_ids UUID[] NOT NULL DEFAULT '{}',
-  preferred_branch_id UUID REFERENCES branches(id) ON DELETE RESTRICT,
-  interested_class_id UUID REFERENCES classes(id) ON DELETE RESTRICT,
-  source VARCHAR(40) NOT NULL DEFAULT 'MANUAL'
-    CHECK (source IN ('WEBSITE_CONSULTATION', 'SCHEDULE_MODAL', 'COURSE_PAGE', 'MANUAL')),
-  consent_summary TEXT NOT NULL DEFAULT '',
-  assigned_sale_id UUID REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  status VARCHAR(30) NOT NULL DEFAULT 'NEW'
-    CHECK (status IN (
-      'NEW',
-      'CONTACTING',
-      'CONSULTING',
-      'FOLLOW_UP',
-      'INTERESTED',
-      'NOT_INTERESTED',
-      'LOST',
-      'REGISTERED'
-    )),
-  is_active BOOLEAN NOT NULL DEFAULT true,
-  deleted_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_leads_sale_status ON leads (assigned_sale_id, status, created_at DESC);
-CREATE INDEX idx_leads_phone ON leads (phone);
-CREATE INDEX idx_leads_email ON leads (email) WHERE email IS NOT NULL;
-
-CREATE TRIGGER trg_leads_updated_at
-BEFORE UPDATE ON leads
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 23. Nhật ký tư vấn bất biến (Consultations)
-CREATE TABLE consultations (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  lead_id UUID NOT NULL REFERENCES leads(id) ON DELETE RESTRICT,
-  sale_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  consulted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  channel VARCHAR(30) NOT NULL
-    CHECK (channel IN ('PHONE', 'IN_PERSON', 'MESSAGE', 'OTHER')),
-  summary TEXT NOT NULL,
-  identified_need TEXT NOT NULL DEFAULT '',
-  advised_course_id UUID REFERENCES course_catalogs(id) ON DELETE RESTRICT,
-  advised_class_id UUID REFERENCES classes(id) ON DELETE RESTRICT,
-  outcome TEXT NOT NULL,
-  note TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_consultations_lead_time ON consultations (lead_id, consulted_at DESC);
-
-CREATE TRIGGER trg_consultations_updated_at
-BEFORE UPDATE ON consultations
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 24. Lịch hẹn liên hệ lại (Follow Ups)
-CREATE TABLE follow_ups (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  lead_id UUID NOT NULL REFERENCES leads(id) ON DELETE RESTRICT,
-  assigned_sale_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  due_at TIMESTAMPTZ NOT NULL,
-  note TEXT NOT NULL,
-  completed_at TIMESTAMPTZ,
-  status VARCHAR(20) NOT NULL DEFAULT 'SCHEDULED'
-    CHECK (status IN ('SCHEDULED', 'COMPLETED', 'MISSED', 'CANCELLED')),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_follow_ups_sale_due ON follow_ups (assigned_sale_id, status, due_at);
-CREATE INDEX idx_follow_ups_lead ON follow_ups (lead_id, due_at DESC);
-
-CREATE TRIGGER trg_follow_ups_updated_at
-BEFORE UPDATE ON follow_ups
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 25. Lịch sử chuyển trạng thái Lead (Lead Status History)
-CREATE TABLE lead_status_history (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  lead_id UUID NOT NULL REFERENCES leads(id) ON DELETE RESTRICT,
-  from_status VARCHAR(30),
-  to_status VARCHAR(30) NOT NULL
-    CHECK (to_status IN (
-      'NEW',
-      'CONTACTING',
-      'CONSULTING',
-      'FOLLOW_UP',
-      'INTERESTED',
-      'NOT_INTERESTED',
-      'LOST',
-      'REGISTERED'
-    )),
-  changed_by_user_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  changed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  reason TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_lead_status_history_lead ON lead_status_history (lead_id, changed_at DESC);
-
-CREATE TRIGGER trg_lead_status_history_updated_at
-BEFORE UPDATE ON lead_status_history
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 26. Hồ sơ đăng ký khóa học (Course Registrations)
-CREATE TABLE course_registrations (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  registration_code VARCHAR(64) NOT NULL UNIQUE,
-  lead_id UUID NOT NULL REFERENCES leads(id) ON DELETE RESTRICT,
-  student_id UUID REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  course_id UUID NOT NULL REFERENCES course_catalogs(id) ON DELETE RESTRICT,
-  branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
-  class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  sale_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  tuition_policy_id UUID REFERENCES tuition_policies(id) ON DELETE RESTRICT,
-  score_goal JSONB NOT NULL DEFAULT '{}'::jsonb,
-  commitment JSONB NOT NULL DEFAULT '{}'::jsonb,
-  estimated_tuition JSONB NOT NULL DEFAULT '{}'::jsonb,
-  reviewer_user_id UUID REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  reviewer_note TEXT,
-  submitted_at TIMESTAMPTZ,
-  reviewed_at TIMESTAMPTZ,
-  status VARCHAR(30) NOT NULL DEFAULT 'DRAFT'
-    CHECK (status IN (
-      'DRAFT',
-      'SUBMITTED',
-      'REVIEWING',
-      'NEED_ADDITIONAL_INFO',
-      'APPROVED',
-      'REJECTED',
-      'CANCELLED',
-      'CONVERTED'
-    )),
-  is_active BOOLEAN NOT NULL DEFAULT true,
-  deleted_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_course_registrations_sale_status ON course_registrations (sale_id, status, created_at DESC);
-CREATE INDEX idx_course_registrations_class_status ON course_registrations (class_id, status);
-CREATE INDEX idx_course_registrations_lead ON course_registrations (lead_id);
-
-CREATE TRIGGER trg_course_registrations_updated_at
-BEFORE UPDATE ON course_registrations
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
-ALTER TABLE student_profiles
-  ADD CONSTRAINT fk_student_profiles_source_registration
-  FOREIGN KEY (source_registration_id) REFERENCES course_registrations(id) ON DELETE RESTRICT;
-
--- 27. Bản chụp bất biến lúc tạo/nộp hồ sơ đăng ký (Registration Snapshots)
-CREATE TABLE registration_snapshots (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  registration_id UUID NOT NULL UNIQUE REFERENCES course_registrations(id) ON DELETE RESTRICT,
-  captured_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  course_code VARCHAR(64) NOT NULL,
-  course_name VARCHAR(200) NOT NULL,
-  target_outcome_label VARCHAR(150) NOT NULL,
-  branch_name VARCHAR(200) NOT NULL,
-  class_code VARCHAR(64) NOT NULL,
-  class_name VARCHAR(200) NOT NULL,
-  class_schedule_summary VARCHAR(255) NOT NULL,
-  class_start_date DATE NOT NULL,
-  listed_tuition_vnd BIGINT NOT NULL CHECK (listed_tuition_vnd >= 0),
-  policy_code VARCHAR(64),
-  discount_program_name VARCHAR(200),
-  discount_amount_vnd BIGINT NOT NULL DEFAULT 0 CHECK (discount_amount_vnd >= 0),
-  net_estimated_tuition_vnd BIGINT NOT NULL CHECK (net_estimated_tuition_vnd >= 0),
-  scale_version_code VARCHAR(64) NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TRIGGER trg_registration_snapshots_updated_at
-BEFORE UPDATE ON registration_snapshots
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 28. Lịch sử xét duyệt hồ sơ đăng ký (Registration Status History)
-CREATE TABLE registration_status_history (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  registration_id UUID NOT NULL REFERENCES course_registrations(id) ON DELETE RESTRICT,
-  from_status VARCHAR(30),
-  to_status VARCHAR(30) NOT NULL
-    CHECK (to_status IN (
-      'DRAFT',
-      'SUBMITTED',
-      'REVIEWING',
-      'NEED_ADDITIONAL_INFO',
-      'APPROVED',
-      'REJECTED',
-      'CANCELLED',
-      'CONVERTED'
-    )),
-  changed_by_user_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  changed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  note TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_registration_status_history_reg ON registration_status_history (registration_id, changed_at DESC);
-
-CREATE TRIGGER trg_registration_status_history_updated_at
-BEFORE UPDATE ON registration_status_history
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- =============================================================================
--- Migration 004: Academic Operations, Tuition Accounting & Classroom Teaching
--- =============================================================================
-
--- 29. Ghi danh chính thức vào lớp (Enrollments)
-CREATE TABLE enrollments (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  enrollment_code VARCHAR(64) NOT NULL UNIQUE,
-  student_id UUID NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  course_id UUID NOT NULL REFERENCES course_catalogs(id) ON DELETE RESTRICT,
-  class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
-  source_registration_id UUID REFERENCES course_registrations(id) ON DELETE RESTRICT,
-  tuition_policy_id_snapshot UUID REFERENCES tuition_policies(id) ON DELETE RESTRICT,
-  tuition_policy_code_snapshot VARCHAR(64),
-  listed_tuition_snapshot_vnd BIGINT NOT NULL DEFAULT 0 CHECK (listed_tuition_snapshot_vnd >= 0),
-  discount_snapshot_vnd BIGINT NOT NULL DEFAULT 0 CHECK (discount_snapshot_vnd >= 0),
-  agreed_tuition_vnd BIGINT NOT NULL DEFAULT 0 CHECK (agreed_tuition_vnd >= 0),
-  billing_exemption_reason VARCHAR(30)
-    CHECK (billing_exemption_reason IS NULL OR billing_exemption_reason IN ('TRANSFER', 'RETAKE', 'RETURN_FROM_HOLD')),
-  enrolled_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  ended_at TIMESTAMPTZ,
-  status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'
-    CHECK (status IN ('ACTIVE', 'HOLD', 'TRANSFERRED', 'COMPLETED', 'DROPPED')),
-  note TEXT,
-  is_active BOOLEAN NOT NULL DEFAULT true,
-  deleted_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_enrollments_student_status ON enrollments (student_id, status);
-CREATE INDEX idx_enrollments_class_status ON enrollments (class_id, status);
-
-CREATE TRIGGER trg_enrollments_updated_at
-BEFORE UPDATE ON enrollments
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 30. Lịch sử chuyển lớp học vụ (Class Transfer History)
-CREATE TABLE class_transfer_history (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  student_id UUID NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  enrollment_id UUID REFERENCES enrollments(id) ON DELETE RESTRICT,
-  course_id UUID NOT NULL REFERENCES course_catalogs(id) ON DELETE RESTRICT,
-  from_class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  to_class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  reason TEXT NOT NULL,
-  transferred_by_user_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  transferred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_class_transfer_history_student ON class_transfer_history (student_id, transferred_at DESC);
-
-CREATE TRIGGER trg_class_transfer_history_updated_at
-BEFORE UPDATE ON class_transfer_history
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 31. Nhật ký liên hệ xếp lớp của Giáo vụ (Placement Contact Logs)
-CREATE TABLE placement_contact_logs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  student_id UUID REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  registration_id UUID REFERENCES course_registrations(id) ON DELETE RESTRICT,
-  contact_name VARCHAR(150) NOT NULL,
-  phone VARCHAR(30) NOT NULL,
-  contacted_by_user_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  contacted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  result_summary TEXT NOT NULL,
-  next_follow_up_date DATE,
-  note TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT chk_placement_contact_target CHECK (student_id IS NOT NULL OR registration_id IS NOT NULL)
-);
-
-CREATE INDEX idx_placement_contact_logs_student ON placement_contact_logs (student_id, contacted_at DESC);
-CREATE INDEX idx_placement_contact_logs_reg ON placement_contact_logs (registration_id, contacted_at DESC);
-
-CREATE TRIGGER trg_placement_contact_logs_updated_at
-BEFORE UPDATE ON placement_contact_logs
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 32. Đơn yêu cầu học vụ & hỗ trợ học viên (Student Academic Requests)
-CREATE TABLE student_academic_requests (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  request_code VARCHAR(64) NOT NULL UNIQUE,
-  student_id UUID NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  enrollment_id UUID REFERENCES enrollments(id) ON DELETE RESTRICT,
-  current_course_id UUID NOT NULL REFERENCES course_catalogs(id) ON DELETE RESTRICT,
-  current_class_id UUID REFERENCES classes(id) ON DELETE RESTRICT,
-  target_class_id UUID REFERENCES classes(id) ON DELETE RESTRICT,
-  request_type VARCHAR(20) NOT NULL
-    CHECK (request_type IN ('HOLD', 'RESUME', 'TRANSFER', 'RETAKE', 'SUPPORT')),
-  reason TEXT NOT NULL,
-  detail_note TEXT NOT NULL DEFAULT '',
-  effective_date DATE NOT NULL,
-  hold_until_date DATE,
-  submitted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  reviewed_by_user_id UUID REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  reviewed_at TIMESTAMPTZ,
-  resolution_note TEXT,
-  status VARCHAR(20) NOT NULL DEFAULT 'PENDING'
-    CHECK (status IN ('PENDING', 'REVIEWING', 'APPROVED', 'REJECTED', 'CANCELLED', 'COMPLETED')),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_student_academic_requests_status ON student_academic_requests (status, submitted_at DESC);
-CREATE INDEX idx_student_academic_requests_student ON student_academic_requests (student_id, submitted_at DESC);
-
-CREATE TRIGGER trg_student_academic_requests_updated_at
-BEFORE UPDATE ON student_academic_requests
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 33. Khoản phải thu học phí (Receivables)
-CREATE TABLE receivables (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  receivable_code VARCHAR(64) NOT NULL UNIQUE,
-  student_id UUID NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  enrollment_id UUID NOT NULL REFERENCES enrollments(id) ON DELETE RESTRICT,
-  course_id UUID NOT NULL REFERENCES course_catalogs(id) ON DELETE RESTRICT,
-  class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
-  tuition_policy_id UUID REFERENCES tuition_policies(id) ON DELETE RESTRICT,
-  tuition_policy_code VARCHAR(64),
-  listed_tuition_vnd BIGINT NOT NULL CHECK (listed_tuition_vnd >= 0),
-  discount_amount_vnd BIGINT NOT NULL DEFAULT 0 CHECK (discount_amount_vnd >= 0),
-  discount_reason TEXT,
-  total_receivable_vnd BIGINT NOT NULL CHECK (total_receivable_vnd >= 0),
-  paid_confirmed_vnd BIGINT NOT NULL DEFAULT 0 CHECK (paid_confirmed_vnd >= 0),
-  due_date DATE NOT NULL,
-  status VARCHAR(25) NOT NULL DEFAULT 'UNPAID'
-    CHECK (status IN ('UNPAID', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED')),
-  cancel_reason TEXT,
-  note TEXT,
-  created_by_user_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  is_active BOOLEAN NOT NULL DEFAULT true,
-  deleted_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_receivables_student_status ON receivables (student_id, status);
-CREATE INDEX idx_receivables_branch_due ON receivables (branch_id, status, due_date);
-
-CREATE TRIGGER trg_receivables_updated_at
-BEFORE UPDATE ON receivables
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 34. Giao dịch thu tiền từng đợt (Payment Transactions)
-CREATE TABLE payment_transactions (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  transaction_code VARCHAR(64) NOT NULL UNIQUE,
-  receivable_id UUID NOT NULL REFERENCES receivables(id) ON DELETE RESTRICT,
-  student_id UUID NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  amount_vnd BIGINT NOT NULL CHECK (amount_vnd > 0),
-  payment_method VARCHAR(25) NOT NULL
-    CHECK (payment_method IN ('CASH', 'BANK_TRANSFER')),
-  paid_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  payer_name VARCHAR(150) NOT NULL,
-  recorded_by_user_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  bank_transfer_meta JSONB,
-  status VARCHAR(30) NOT NULL DEFAULT 'CONFIRMED'
-    CHECK (status IN ('CONFIRMED', 'PENDING_VERIFICATION', 'VOIDED')),
-  void_reason TEXT,
-  voided_at TIMESTAMPTZ,
-  voided_by_user_id UUID REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  note TEXT,
-  is_active BOOLEAN NOT NULL DEFAULT true,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_payment_transactions_receivable ON payment_transactions (receivable_id, status, paid_at DESC);
-CREATE INDEX idx_payment_transactions_student ON payment_transactions (student_id, paid_at DESC);
-
-CREATE TRIGGER trg_payment_transactions_updated_at
-BEFORE UPDATE ON payment_transactions
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 35. Nhật ký kiểm toán giao dịch thu tiền (Transaction Audit Logs)
-CREATE TABLE transaction_audit_logs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  transaction_id UUID NOT NULL REFERENCES payment_transactions(id) ON DELETE RESTRICT,
-  actor_user_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  action VARCHAR(25) NOT NULL
-    CHECK (action IN ('CREATED', 'CONFIRMED', 'VOIDED', 'NOTE_UPDATED')),
-  detail TEXT NOT NULL,
-  occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_transaction_audit_logs_tx ON transaction_audit_logs (transaction_id, occurred_at DESC);
-
-CREATE TRIGGER trg_transaction_audit_logs_updated_at
-BEFORE UPDATE ON transaction_audit_logs
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 36. Phiếu thu học phí chính thức (Payment Receipts)
-CREATE TABLE payment_receipts (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  receipt_number VARCHAR(64) NOT NULL UNIQUE,
-  transaction_id UUID NOT NULL UNIQUE REFERENCES payment_transactions(id) ON DELETE RESTRICT,
-  receivable_id UUID NOT NULL REFERENCES receivables(id) ON DELETE RESTRICT,
-  student_id UUID NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  payer_name VARCHAR(150) NOT NULL,
-  cashier_user_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  amount_vnd BIGINT NOT NULL CHECK (amount_vnd > 0),
-  payment_method VARCHAR(25) NOT NULL
-    CHECK (payment_method IN ('CASH', 'BANK_TRANSFER')),
-  reason_content TEXT NOT NULL,
-  issued_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  status VARCHAR(20) NOT NULL DEFAULT 'ISSUED'
-    CHECK (status IN ('ISSUED', 'VOIDED')),
-  void_reason TEXT,
-  voided_at TIMESTAMPTZ,
-  note TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_payment_receipts_receivable ON payment_receipts (receivable_id, issued_at DESC);
-CREATE INDEX idx_payment_receipts_student ON payment_receipts (student_id, issued_at DESC);
-
-CREATE TRIGGER trg_payment_receipts_updated_at
-BEFORE UPDATE ON payment_receipts
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 37. Hồ sơ hoàn phí (Refund Records)
-CREATE TABLE refund_records (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  refund_code VARCHAR(64) NOT NULL UNIQUE,
-  receivable_id UUID NOT NULL REFERENCES receivables(id) ON DELETE RESTRICT,
-  original_transaction_id UUID NOT NULL REFERENCES payment_transactions(id) ON DELETE RESTRICT,
-  student_id UUID NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  amount_vnd BIGINT NOT NULL CHECK (amount_vnd > 0),
-  payment_method VARCHAR(25) NOT NULL
-    CHECK (payment_method IN ('CASH', 'BANK_TRANSFER')),
-  reason TEXT NOT NULL,
-  status VARCHAR(25) NOT NULL DEFAULT 'REQUESTED'
-    CHECK (status IN ('REQUESTED', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'COMPLETED', 'CANCELLED')),
-  requested_by_user_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  reviewed_by_user_id UUID REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  reviewed_at TIMESTAMPTZ,
-  review_note TEXT,
-  completed_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_refund_records_receivable_status ON refund_records (receivable_id, status);
-
-CREATE TRIGGER trg_refund_records_updated_at
-BEFORE UPDATE ON refund_records
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
 -- 38. Lịch buổi học thực tế của lớp (Schedule Sessions)
 CREATE TABLE schedule_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1101,225 +607,6 @@ CREATE INDEX idx_schedule_sessions_teacher_date ON schedule_sessions (teacher_id
 CREATE TRIGGER trg_schedule_sessions_updated_at
 BEFORE UPDATE ON schedule_sessions
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 39. Kế hoạch giảng dạy chi tiết từng buổi (Teaching Session Plans)
-CREATE TABLE teaching_session_plans (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  session_id UUID NOT NULL UNIQUE REFERENCES schedule_sessions(id) ON DELETE RESTRICT,
-  class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  teacher_id UUID NOT NULL REFERENCES employee_profiles(id) ON DELETE RESTRICT,
-  topic_title VARCHAR(255) NOT NULL,
-  lc_content TEXT NOT NULL DEFAULT '',
-  rc_content TEXT NOT NULL DEFAULT '',
-  learning_objectives TEXT NOT NULL DEFAULT '',
-  material_links JSONB NOT NULL DEFAULT '[]'::jsonb,
-  homework_brief TEXT,
-  teacher_note TEXT,
-  status VARCHAR(20) NOT NULL DEFAULT 'PLANNED'
-    CHECK (status IN ('PLANNED', 'IN_PROGRESS', 'COMPLETED')),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TRIGGER trg_teaching_session_plans_updated_at
-BEFORE UPDATE ON teaching_session_plans
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 40. Điểm danh học viên theo buổi (Attendance Records)
-CREATE TABLE attendance_records (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  session_id UUID NOT NULL REFERENCES schedule_sessions(id) ON DELETE RESTRICT,
-  class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  student_id UUID NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  status VARCHAR(20) NOT NULL DEFAULT 'UNMARKED'
-    CHECK (status IN ('UNMARKED', 'PRESENT', 'LATE', 'EXCUSED', 'UNEXCUSED')),
-  note TEXT,
-  recorded_by_teacher_id UUID REFERENCES employee_profiles(id) ON DELETE RESTRICT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT uq_attendance_session_student UNIQUE (session_id, student_id)
-);
-
-CREATE INDEX idx_attendance_records_class_student ON attendance_records (class_id, student_id);
-
-CREATE TRIGGER trg_attendance_records_updated_at
-BEFORE UPDATE ON attendance_records
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 41. Nhật ký chỉnh sửa điểm danh (Attendance Audit Logs)
-CREATE TABLE attendance_audit_logs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  attendance_id UUID NOT NULL REFERENCES attendance_records(id) ON DELETE RESTRICT,
-  session_id UUID NOT NULL REFERENCES schedule_sessions(id) ON DELETE RESTRICT,
-  class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  student_id UUID NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  previous_status VARCHAR(20) NOT NULL,
-  next_status VARCHAR(20) NOT NULL,
-  changed_by_user_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  reason TEXT,
-  changed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_attendance_audit_logs_class ON attendance_audit_logs (class_id, changed_at DESC);
-
-CREATE TRIGGER trg_attendance_audit_logs_updated_at
-BEFORE UPDATE ON attendance_audit_logs
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 42. Bài tập về nhà & Demo Test giao theo lớp (Class Assignments)
-CREATE TABLE class_assignments (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  code VARCHAR(64) NOT NULL UNIQUE,
-  class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  session_id UUID NOT NULL REFERENCES schedule_sessions(id) ON DELETE RESTRICT,
-  title VARCHAR(255) NOT NULL,
-  instructions TEXT NOT NULL DEFAULT '',
-  attachment_url TEXT,
-  assigned_date DATE NOT NULL,
-  due_at TIMESTAMPTZ NOT NULL,
-  submission_format VARCHAR(25) NOT NULL
-    CHECK (submission_format IN ('DRIVE_LINK', 'LC_RC_SHEET', 'FILE_URL')),
-  max_score INTEGER NOT NULL DEFAULT 100 CHECK (max_score > 0),
-  is_demo_test BOOLEAN NOT NULL DEFAULT false,
-  part_max_questions JSONB,
-  target_scope VARCHAR(30) NOT NULL DEFAULT 'WHOLE_CLASS'
-    CHECK (target_scope IN ('WHOLE_CLASS', 'GROUP', 'INDIVIDUAL_STUDENTS')),
-  target_group_label VARCHAR(100),
-  target_student_ids UUID[] NOT NULL DEFAULT '{}',
-  status VARCHAR(20) NOT NULL DEFAULT 'OPEN'
-    CHECK (status IN ('OPEN', 'CLOSED')),
-  closed_at TIMESTAMPTZ,
-  created_by_teacher_id UUID NOT NULL REFERENCES employee_profiles(id) ON DELETE RESTRICT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_class_assignments_class_due ON class_assignments (class_id, due_at DESC);
-
-CREATE TRIGGER trg_class_assignments_updated_at
-BEFORE UPDATE ON class_assignments
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 43. Bài nộp BTVN của học viên (Assignment Submissions)
-CREATE TABLE assignment_submissions (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  assignment_id UUID NOT NULL REFERENCES class_assignments(id) ON DELETE RESTRICT,
-  class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  student_id UUID NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  status VARCHAR(30) NOT NULL DEFAULT 'NOT_SUBMITTED'
-    CHECK (status IN (
-      'NOT_SUBMITTED',
-      'SUBMITTED',
-      'LATE_SUBMITTED',
-      'GRADING',
-      'GRADED',
-      'RETURNED_FOR_REVISION'
-    )),
-  submission_url TEXT,
-  student_answer_note TEXT,
-  lc_correct INTEGER CHECK (lc_correct IS NULL OR lc_correct >= 0),
-  rc_correct INTEGER CHECK (rc_correct IS NULL OR rc_correct >= 0),
-  demo_scores JSONB,
-  evaluation_outcome VARCHAR(20)
-    CHECK (evaluation_outcome IS NULL OR evaluation_outcome IN ('PASSED', 'FAILED')),
-  submitted_at TIMESTAMPTZ,
-  score NUMERIC(6, 2),
-  teacher_feedback TEXT,
-  graded_by_teacher_id UUID REFERENCES employee_profiles(id) ON DELETE RESTRICT,
-  graded_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT uq_assignment_submission_student UNIQUE (assignment_id, student_id)
-);
-
-CREATE INDEX idx_assignment_submissions_student ON assignment_submissions (student_id, submitted_at DESC);
-
-CREATE TRIGGER trg_assignment_submissions_updated_at
-BEFORE UPDATE ON assignment_submissions
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 44. Điểm kiểm tra chính thức trên lớp: Mid-test / Final-test (Official Exam Grades)
-CREATE TABLE official_exam_grades (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  enrollment_id UUID REFERENCES enrollments(id) ON DELETE RESTRICT,
-  student_id UUID NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  category VARCHAR(20) NOT NULL
-    CHECK (category IN ('HOMEWORK', 'QUIZ', 'REGULAR', 'MID', 'FINAL', 'TOEIC_MOCK')),
-  assessment_title VARCHAR(200) NOT NULL,
-  exam_date DATE NOT NULL,
-  max_listening_score INTEGER NOT NULL DEFAULT 495 CHECK (max_listening_score >= 0),
-  max_reading_score INTEGER NOT NULL DEFAULT 495 CHECK (max_reading_score >= 0),
-  max_total_score INTEGER NOT NULL DEFAULT 990 CHECK (max_total_score >= 0),
-  listening_score INTEGER CHECK (listening_score IS NULL OR listening_score >= 0),
-  reading_score INTEGER CHECK (reading_score IS NULL OR reading_score >= 0),
-  total_score INTEGER CHECK (total_score IS NULL OR total_score >= 0),
-  part_breakdown JSONB,
-  teacher_comment TEXT,
-  updated_by_teacher_id UUID NOT NULL REFERENCES employee_profiles(id) ON DELETE RESTRICT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_official_exam_grades_class_student ON official_exam_grades (class_id, student_id, exam_date DESC);
-
-CREATE TRIGGER trg_official_exam_grades_updated_at
-BEFORE UPDATE ON official_exam_grades
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 45. Nhật ký chỉnh sửa bảng điểm lớp (Grade Audit Logs)
-CREATE TABLE grade_audit_logs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  grade_id UUID NOT NULL REFERENCES official_exam_grades(id) ON DELETE RESTRICT,
-  class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  student_id UUID NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
-  previous_total INTEGER,
-  next_total INTEGER,
-  changed_by_user_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  note TEXT,
-  changed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_grade_audit_logs_class ON grade_audit_logs (class_id, changed_at DESC);
-
-CREATE TRIGGER trg_grade_audit_logs_updated_at
-BEFORE UPDATE ON grade_audit_logs
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- 46. Đề xuất đăng ký / điều chỉnh lịch giảng dạy (Teaching Schedule Requests)
-CREATE TABLE teaching_schedule_requests (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  request_code VARCHAR(64) NOT NULL UNIQUE,
-  class_id UUID NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
-  teacher_id UUID NOT NULL REFERENCES employee_profiles(id) ON DELETE RESTRICT,
-  study_days VARCHAR(100) NOT NULL,
-  start_time VARCHAR(10) NOT NULL,
-  end_time VARCHAR(10) NOT NULL,
-  start_date DATE NOT NULL,
-  note TEXT NOT NULL DEFAULT '',
-  status VARCHAR(25) NOT NULL DEFAULT 'REQUESTED'
-    CHECK (status IN ('REQUESTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'CANCELLED')),
-  requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  reviewed_by_user_id UUID REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  reviewed_at TIMESTAMPTZ,
-  review_note TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_teaching_schedule_requests_teacher ON teaching_schedule_requests (teacher_id, status);
-
-CREATE TRIGGER trg_teaching_schedule_requests_updated_at
-BEFORE UPDATE ON teaching_schedule_requests
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- =============================================================================
--- Migration 005: Learning Materials, Study Zone & TOEIC Online Exam Engine
--- =============================================================================
 
 -- 47. Kho tài liệu học tập (Learning Materials)
 CREATE TABLE learning_materials (
@@ -1774,22 +1061,6 @@ CREATE TRIGGER trg_test_results_updated_at
 BEFORE UPDATE ON test_results
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- Staff profile types accepted by each department in the shared staff-web catalog.
-ALTER TABLE departments ADD COLUMN profile_types TEXT[] NOT NULL DEFAULT ARRAY['EMPLOYEE']::text[]
-  CHECK (cardinality(profile_types) > 0 AND profile_types <@ ARRAY['EMPLOYEE', 'TEACHER']::text[]);
-
-INSERT INTO departments (code, name) VALUES
-  ('dept-board', 'Ban Giám đốc & Quản trị Hệ thống'),
-  ('dept-sales', 'Phòng Tư vấn Tuyển sinh'),
-  ('dept-accounting', 'Phòng Kế toán – Học phí'),
-  ('dept-academic', 'Phòng Giáo vụ Đào tạo'),
-  ('dept-hr-academic', 'Phòng Nhân sự – Giáo vụ'),
-  ('dept-hr', 'Phòng Hành chính – Nhân sự'),
-  ('dept-teaching', 'Tổ Chuyên môn TOEIC')
-ON CONFLICT (code) DO NOTHING;
-
-UPDATE departments SET profile_types = ARRAY['EMPLOYEE', 'TEACHER'] WHERE code = 'dept-teaching';
-
 -- History amounts and actor names are snapshots at the time of each change.
 CREATE TABLE tuition_policy_history (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1873,336 +1144,6 @@ CREATE TABLE toeic_milestone_history (
 );
 
 CREATE INDEX idx_course_catalogs_milestone ON course_catalogs (milestone_id) WHERE deleted_at IS NULL;
-
--- Keep the original public inquiry alongside its normalized CRM fields.
-ALTER TABLE leads ADD COLUMN intake_details JSONB;
-
-CREATE FUNCTION crm_phone(value text) RETURNS text
-LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
-  SELECT regexp_replace(regexp_replace(value, '[[:space:]().-]', '', 'g'), '^[+]?84([0-9]{9})$', '0\1')
-$$;
-CREATE INDEX idx_leads_normalized_phone ON leads (crm_phone(phone)) WHERE is_active AND deleted_at IS NULL;
-CREATE INDEX idx_leads_normalized_email ON leads (lower(trim(email))) WHERE is_active AND deleted_at IS NULL;
-
-CREATE FUNCTION crm_status(value text) RETURNS text
-LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
-  SELECT replace(initcap(replace(value, '_', ' ')), ' ', '')
-$$;
-
-CREATE SEQUENCE sales_registration_number;
-SELECT setval('sales_registration_number', COALESCE(MAX(substring(registration_code from '^REG-[0-9]{4}-([0-9]+)$')::bigint), 0) + 1, false)
-FROM course_registrations;
-
-CREATE VIEW sales_lead_records AS
-SELECT l.id, l.assigned_sale_id AS owner_id, e.department_id, l.preferred_branch_id AS branch_id,
-  l.updated_at, l.phone, l.email, jsonb_strip_nulls(jsonb_build_object(
-    'id',l.id,'fullName',l.full_name,'phone',l.phone,'email',l.email,'facebookUrl',l.facebook_url,
-    'schoolOrWork',l.school_or_work,'learningNeed',l.learning_need,'currentLevelNote',l.current_level_note,
-    'targetGoalNote',l.target_goal_note,'preferredContactTime',l.preferred_contact_time,'interestedCourseIds',l.interested_course_ids,
-    'preferredBranchId',b.code,'interestedClassId',l.interested_class_id,'source',lower(replace(l.source,'_','-')),
-    'consentSummary',l.consent_summary,'assignedSaleId',COALESCE(l.assigned_sale_id::text,''),'status',crm_status(l.status),
-    'createdAt',l.created_at,'updatedAt',l.updated_at)) AS data
-FROM leads l LEFT JOIN branches b ON b.id=l.preferred_branch_id LEFT JOIN employee_profiles e ON e.user_id=l.assigned_sale_id
-WHERE l.is_active AND l.deleted_at IS NULL;
-
-CREATE VIEW sales_registration_records AS
-SELECT r.id,r.lead_id,r.sale_id AS owner_id,e.department_id,r.branch_id,r.updated_at,
-  jsonb_strip_nulls(jsonb_build_object('id',r.id,'leadId',r.lead_id,'registrationCode',r.registration_code,
-    'courseId',r.course_id,'branchId',b.code,'classId',r.class_id,'saleId',r.sale_id,'scoreGoal',r.score_goal,
-    'commitment',r.commitment,'estimatedTuition',r.estimated_tuition,'status',crm_status(r.status),'reviewerNote',r.reviewer_note,
-    'createdAt',r.created_at,'updatedAt',r.updated_at,'submittedAt',r.submitted_at,
-    'snapshot',jsonb_build_object('capturedAt',s.captured_at,'courseCode',s.course_code,'courseName',s.course_name,
-      'targetOutcomeLabel',s.target_outcome_label,'branchName',s.branch_name,'classCode',s.class_code,'className',s.class_name,
-      'classScheduleSummary',s.class_schedule_summary,'classStartDate',s.class_start_date,'listedTuitionVnd',s.listed_tuition_vnd,
-      'policyCode',s.policy_code,'discountProgramName',s.discount_program_name,'discountAmountVnd',s.discount_amount_vnd,
-      'netEstimatedTuitionVnd',s.net_estimated_tuition_vnd,'scaleVersionCode',s.scale_version_code))) AS data
-FROM course_registrations r JOIN branches b ON b.id=r.branch_id LEFT JOIN employee_profiles e ON e.user_id=r.sale_id
-LEFT JOIN registration_snapshots s ON s.registration_id=r.id WHERE r.is_active AND r.deleted_at IS NULL;
-
--- Academic HTTP codes use a shared sequence for portal and staff-created students.
-CREATE SEQUENCE academic_student_number;
-SELECT setval('academic_student_number', coalesce(max(substring(student_code from '^HV-[0-9]{4}-([0-9]{1,12})$')::bigint),0)+1,false)
-FROM student_profiles;
-CREATE SEQUENCE academic_enrollment_number;
-SELECT setval('academic_enrollment_number', coalesce(max(substring(enrollment_code from '^ENR-[0-9]{4}-([0-9]{1,12})$')::bigint),0)+1,false)
-FROM enrollments;
-
-CREATE FUNCTION academic_code(prefix text, seq regclass, width integer) RETURNS text
-LANGUAGE sql VOLATILE AS $$
-  SELECT prefix || '-' || to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY') || '-' ||
-    lpad(n,greatest(width,length(n)),'0') FROM (SELECT nextval(seq)::text AS n) seq_value
-$$;
-ALTER TABLE student_profiles ALTER COLUMN student_code SET DEFAULT academic_code('HV','academic_student_number',6);
-ALTER TABLE enrollments ALTER COLUMN enrollment_code SET DEFAULT academic_code('ENR','academic_enrollment_number',4);
-ALTER TABLE student_profiles
-  ADD COLUMN created_by_user_id UUID REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  ADD COLUMN status_changed_by_user_id UUID REFERENCES user_accounts(id) ON DELETE RESTRICT;
-CREATE INDEX idx_academic_student_phone ON student_profiles(crm_phone(phone)) WHERE is_active AND deleted_at IS NULL;
-CREATE INDEX idx_academic_student_email ON student_profiles(lower(trim(email))) WHERE is_active AND deleted_at IS NULL;
-
-CREATE VIEW academic_student_records AS
-SELECT s.id,s.branch_id,s.created_by_user_id AS owner_id,e.department_id,
-  jsonb_strip_nulls(jsonb_build_object(
-    'id',s.id,'userAccountId',s.user_id,'studentCode',s.student_code,'fullName',s.full_name,'phone',s.phone,
-    'email',s.email,'dateOfBirth',s.date_of_birth,'schoolOrWork',s.school_or_work,'branchId',b.code,'branchName',b.name,
-    'currentCourseId',s.current_course_id,'currentCourseName',k.name,'currentClassId',s.current_class_id,'currentClassCode',c.class_code,
-    'entryScore',jsonb_build_object('lc',s.entry_lc_score,'rc',s.entry_rc_score,'total',s.entry_total_score),
-    'goalScore',jsonb_build_object('lc',s.goal_lc_score,'rc',s.goal_rc_score,'total',s.goal_total_score),
-    'commitmentSummary',s.commitment_summary,'learningStatus',lower(s.status),'expectedStartMonth',s.expected_start_month,
-    'sourceRegistrationId',s.source_registration_id,'note',s.note,'createdAt',s.created_at,'updatedAt',s.updated_at)) AS data
-FROM student_profiles s JOIN branches b ON b.id=s.branch_id LEFT JOIN course_catalogs k ON k.id=s.current_course_id
-LEFT JOIN classes c ON c.id=s.current_class_id LEFT JOIN employee_profiles e ON e.user_id=s.created_by_user_id
-WHERE s.is_active AND s.deleted_at IS NULL;
-
-ALTER TABLE enrollments ADD COLUMN previous_enrollment_id UUID REFERENCES enrollments(id) ON DELETE RESTRICT;
-
--- Accounting identifiers and immutable document fields for new transactions.
-CREATE SEQUENCE receivables_number;
-SELECT setval('receivables_number', coalesce(max(substring(receivable_code from '^RCV-[0-9]{4}-([0-9]{1,12})$')::bigint),0)+1,false) FROM receivables;
-ALTER TABLE receivables ALTER COLUMN receivable_code SET DEFAULT academic_code('RCV','receivables_number',4);
-CREATE SEQUENCE payment_transactions_number;
-SELECT setval('payment_transactions_number', coalesce(max(substring(transaction_code from '^GD-[0-9]{4}-([0-9]{1,12})$')::bigint),0)+1,false) FROM payment_transactions;
-ALTER TABLE payment_transactions ALTER COLUMN transaction_code SET DEFAULT academic_code('GD','payment_transactions_number',4);
-CREATE SEQUENCE payment_receipts_number;
-SELECT setval('payment_receipts_number', coalesce(max(substring(receipt_number from '^PT-[0-9]{4}-([0-9]{1,12})$')::bigint),0)+1,false) FROM payment_receipts;
-ALTER TABLE payment_receipts ALTER COLUMN receipt_number SET DEFAULT academic_code('PT','payment_receipts_number',4);
-CREATE SEQUENCE refund_records_number;
-SELECT setval('refund_records_number', coalesce(max(substring(refund_code from '^RF-[0-9]{4}-([0-9]{1,12})$')::bigint),0)+1,false) FROM refund_records;
-ALTER TABLE refund_records ALTER COLUMN refund_code SET DEFAULT academic_code('RF','refund_records_number',4);
-
-ALTER TABLE payment_transactions ADD COLUMN context_snapshot JSONB, ADD COLUMN request_key VARCHAR(128), ADD COLUMN request_hash TEXT;
-ALTER TABLE refund_records ADD COLUMN request_key VARCHAR(128), ADD COLUMN request_hash TEXT;
-ALTER TABLE payment_receipts ADD COLUMN names_snapshot JSONB;
-CREATE UNIQUE INDEX uq_payment_request ON payment_transactions(recorded_by_user_id,request_key) WHERE request_key IS NOT NULL;
-CREATE UNIQUE INDEX uq_refund_request ON refund_records(requested_by_user_id,request_key) WHERE request_key IS NOT NULL;
-CREATE UNIQUE INDEX uq_live_bank_reference ON payment_transactions(upper(trim(bank_transfer_meta->>'referenceCode')))
-  WHERE is_active AND payment_method='BANK_TRANSFER' AND status<>'VOIDED' AND nullif(trim(bank_transfer_meta->>'referenceCode'),'') IS NOT NULL;
-CREATE UNIQUE INDEX uq_live_enrollment_bill ON receivables(enrollment_id) WHERE is_active AND deleted_at IS NULL AND status<>'CANCELLED';
-CREATE INDEX idx_refunds_original_transaction ON refund_records(original_transaction_id,status);
-CREATE INDEX idx_enrollments_previous ON enrollments(previous_enrollment_id) WHERE previous_enrollment_id IS NOT NULL;
-
--- The original enrollment supplies the fee. A transfer before billing supplies its current class.
-CREATE VIEW finance_unbilled AS
-WITH RECURSIVE chain AS (
-  SELECT id AS origin,id,student_id,course_id FROM enrollments
-  WHERE previous_enrollment_id IS NULL AND billing_exemption_reason IS NULL AND agreed_tuition_vnd>0 AND is_active AND deleted_at IS NULL
-  UNION
-  SELECT p.origin,e.id,e.student_id,e.course_id FROM enrollments e JOIN chain p ON p.id=e.previous_enrollment_id
-  WHERE e.student_id=p.student_id AND e.course_id=p.course_id AND e.is_active AND e.deleted_at IS NULL
-    AND (e.billing_exemption_reason IS NULL OR e.billing_exemption_reason='TRANSFER')
-)
-SELECT DISTINCT ON (p.origin) p.origin AS id,e.branch_id,s.created_by_user_id AS owner_id,emp.department_id,
-  jsonb_strip_nulls(jsonb_build_object('enrollmentId',p.origin,'enrollmentCode',o.enrollment_code,'studentId',s.id,
-    'studentCode',s.student_code,'studentName',s.full_name,'studentPhone',s.phone,'courseId',k.id,'courseName',k.name,
-    'classId',c.id,'classCode',c.class_code,'branchId',b.code,'branchName',b.name,'agreedTuitionVnd',o.agreed_tuition_vnd,
-    'listedTuitionVnd',coalesce(nullif(o.listed_tuition_snapshot_vnd,0),o.agreed_tuition_vnd+o.discount_snapshot_vnd),
-    'suggestedDiscountVnd',o.discount_snapshot_vnd,'suggestedPolicyId',o.tuition_policy_id_snapshot,
-    'suggestedPolicyCode',o.tuition_policy_code_snapshot)) AS data
-FROM chain p JOIN enrollments o ON o.id=p.origin JOIN enrollments e ON e.id=p.id
-JOIN student_profiles s ON s.id=e.student_id JOIN course_catalogs k ON k.id=e.course_id
-JOIN classes c ON c.id=e.class_id JOIN branches b ON b.id=e.branch_id LEFT JOIN employee_profiles emp ON emp.user_id=s.created_by_user_id
-WHERE e.status IN ('ACTIVE','HOLD','COMPLETED') AND s.is_active AND s.deleted_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM chain x JOIN receivables r ON r.enrollment_id=x.id
-    WHERE x.origin=p.origin AND r.is_active AND r.deleted_at IS NULL AND r.status<>'CANCELLED')
-ORDER BY p.origin,e.enrolled_at DESC,e.id;
-
-CREATE VIEW finance_bill_context AS
-SELECT r.id,r.student_id,r.created_by_user_id AS owner_id,emp.department_id,r.branch_id,
-  jsonb_build_object('receivableId',r.id,'receivableCode',r.receivable_code,'studentId',s.id,'studentCode',s.student_code,
-    'studentName',s.full_name,'courseId',k.id,'courseName',k.name,'classId',c.id,'classCode',c.class_code,
-    'branchId',b.code,'branchName',b.name) AS context,
-  s.phone,coalesce(emp.full_name,u.username) AS creator
-FROM receivables r JOIN student_profiles s ON s.id=r.student_id JOIN course_catalogs k ON k.id=r.course_id
-JOIN classes c ON c.id=r.class_id JOIN branches b ON b.id=r.branch_id JOIN user_accounts u ON u.id=r.created_by_user_id
-LEFT JOIN employee_profiles emp ON emp.user_id=u.id WHERE r.is_active AND r.deleted_at IS NULL;
-
-CREATE VIEW finance_bills AS
-SELECT b.id,b.student_id,b.owner_id,b.department_id,b.branch_id,r.created_at,
-  (b.context-'receivableId') || jsonb_strip_nulls(jsonb_build_object('id',r.id,'studentPhone',b.phone,'enrollmentId',r.enrollment_id,
-    'listedTuitionVnd',r.listed_tuition_vnd,'discountAmountVnd',r.discount_amount_vnd,'discountReason',r.discount_reason,
-    'tuitionPolicyId',r.tuition_policy_id,'tuitionPolicyCode',r.tuition_policy_code,'totalReceivableVnd',r.total_receivable_vnd,
-    'dueDate',r.due_date,'isCancelled',r.status='CANCELLED','cancelReason',r.cancel_reason,'note',r.note,
-    'createdByUserId',b.owner_id,'createdByName',b.creator,'createdAt',r.created_at,'updatedAt',r.updated_at,
-    'paidConfirmedVnd',p.paid,'pendingVerificationVnd',t.pending,'refundedCompletedVnd',f.refunded,
-    'remainingVnd',CASE WHEN r.status='CANCELLED' THEN 0 ELSE greatest(0,r.total_receivable_vnd-p.paid) END,
-    'netCollectedVnd',p.paid-f.refunded,'transactionsCount',t.count)) AS data
-FROM finance_bill_context b JOIN receivables r ON r.id=b.id
-CROSS JOIN LATERAL (SELECT count(*) AS count,coalesce(sum(amount_vnd) FILTER (WHERE status='CONFIRMED'),0) AS confirmed,
-  coalesce(sum(amount_vnd) FILTER (WHERE status='PENDING_VERIFICATION'),0) AS pending FROM payment_transactions
-  WHERE receivable_id=b.id AND is_active) t
-CROSS JOIN LATERAL (SELECT greatest(r.paid_confirmed_vnd,t.confirmed) AS paid) p
-CROSS JOIN LATERAL (SELECT coalesce(sum(amount_vnd),0) AS refunded FROM refund_records WHERE receivable_id=b.id AND status='COMPLETED') f;
-
-CREATE VIEW finance_transactions AS
-SELECT t.id,b.id AS bill_id,b.owner_id,b.department_id,b.branch_id,t.paid_at AS sort_at,
-  coalesce(t.context_snapshot,b.context) || jsonb_strip_nulls(jsonb_build_object('id',t.id,'transactionCode',t.transaction_code,
-    'amountVnd',t.amount_vnd,'paymentMethod',lower(t.payment_method),'paidAt',t.paid_at,'payerName',t.payer_name,
-    'recordedByUserId',u.id,'recordedByName',coalesce(t.context_snapshot->>'recordedByName',emp.full_name,u.username),
-    'status',crm_status(t.status),'bankTransferMeta',t.bank_transfer_meta,'voidReason',t.void_reason,'voidedAt',t.voided_at,
-    'voidedByName',coalesce(v.full_name,vu.username),'note',t.note,'receiptId',p.id,'receiptNumber',p.receipt_number,'createdAt',t.created_at)) AS data
-FROM payment_transactions t JOIN finance_bill_context b ON b.id=t.receivable_id JOIN user_accounts u ON u.id=t.recorded_by_user_id
-LEFT JOIN employee_profiles emp ON emp.user_id=u.id LEFT JOIN user_accounts vu ON vu.id=t.voided_by_user_id
-LEFT JOIN employee_profiles v ON v.user_id=vu.id LEFT JOIN payment_receipts p ON p.transaction_id=t.id WHERE t.is_active;
-
-CREATE VIEW finance_receipts AS
-SELECT p.id,b.id AS bill_id,b.owner_id,b.department_id,b.branch_id,p.issued_at AS sort_at,
-  jsonb_strip_nulls(jsonb_build_object('id',p.id,'receiptNumber',p.receipt_number,'transactionId',t.id,'transactionCode',t.transaction_code,
-    'receivableId',b.id,'receivableCode',b.context->>'receivableCode','studentId',p.student_id,'studentCode',b.context->>'studentCode',
-    'studentName',b.context->>'studentName','payerName',p.payer_name,'cashierUserId',u.id,'cashierName',coalesce(emp.full_name,u.username),
-    'amountVnd',p.amount_vnd,'paymentMethod',lower(p.payment_method),'reasonContent',p.reason_content,'issuedAt',p.issued_at,
-    'isVoided',p.status='VOIDED','voidReason',p.void_reason,'voidedAt',p.voided_at,'note',p.note)) || coalesce(p.names_snapshot,'{}'::jsonb) AS data
-FROM payment_receipts p JOIN payment_transactions t ON t.id=p.transaction_id JOIN finance_bill_context b ON b.id=p.receivable_id
-JOIN user_accounts u ON u.id=p.cashier_user_id LEFT JOIN employee_profiles emp ON emp.user_id=u.id;
-
-CREATE VIEW finance_refunds AS
-SELECT f.id,b.id AS bill_id,b.owner_id,b.department_id,b.branch_id,f.requested_at AS sort_at,
-  (coalesce(t.context_snapshot,b.context)-'recordedByName') || jsonb_strip_nulls(jsonb_build_object('id',f.id,'refundCode',f.refund_code,
-    'originalTransactionId',t.id,'originalTransactionCode',t.transaction_code,'amountVnd',f.amount_vnd,'paymentMethod',lower(f.payment_method),
-    'reason',f.reason,'status',crm_status(f.status),'requestedByUserId',u.id,'requestedByName',coalesce(e.full_name,u.username),
-    'requestedAt',f.requested_at,'reviewedByUserId',v.id,'reviewedByName',coalesce(emp.full_name,v.username),
-    'reviewedAt',f.reviewed_at,'reviewNote',f.review_note,'completedAt',f.completed_at)) AS data
-FROM refund_records f JOIN payment_transactions t ON t.id=f.original_transaction_id JOIN finance_bill_context b ON b.id=f.receivable_id
-JOIN user_accounts u ON u.id=f.requested_by_user_id LEFT JOIN employee_profiles e ON e.user_id=u.id
-LEFT JOIN user_accounts v ON v.id=f.reviewed_by_user_id LEFT JOIN employee_profiles emp ON emp.user_id=v.id;
-
-CREATE VIEW finance_audits AS
-SELECT l.id,b.id AS bill_id,b.owner_id,b.department_id,b.branch_id,l.occurred_at AS sort_at,
-  jsonb_build_object('id',l.id,'transactionId',t.id,'action',lower(l.action),'actorUserId',u.id,'actorName',coalesce(e.full_name,u.username),
-    'occurredAt',l.occurred_at,'detail',l.detail) AS data
-FROM transaction_audit_logs l JOIN payment_transactions t ON t.id=l.transaction_id JOIN finance_bill_context b ON b.id=t.receivable_id
-JOIN user_accounts u ON u.id=l.actor_user_id LEFT JOIN employee_profiles e ON e.user_id=u.id;
-
--- Freeze the names and class available at upgrade for documents that predate snapshots.
-UPDATE payment_transactions t
-SET context_snapshot=b.context||jsonb_build_object('recordedByName',coalesce(e.full_name,u.username))
-FROM finance_bill_context b,user_accounts u LEFT JOIN employee_profiles e ON e.user_id=u.id
-WHERE b.id=t.receivable_id AND u.id=t.recorded_by_user_id AND t.context_snapshot IS NULL;
-
-UPDATE payment_receipts p
-SET names_snapshot=jsonb_build_object('studentName',s.full_name,'studentCode',s.student_code,'cashierName',coalesce(e.full_name,u.username))
-FROM student_profiles s,user_accounts u LEFT JOIN employee_profiles e ON e.user_id=u.id
-WHERE s.id=p.student_id AND u.id=p.cashier_user_id AND p.names_snapshot IS NULL;
-
-CREATE SEQUENCE academic_request_number;
-SELECT setval('academic_request_number',coalesce(max(substring(request_code from '^REQ-ACA-[0-9]{4}-([0-9]{1,12})$')::bigint),0)+1,false) FROM student_academic_requests;
-ALTER TABLE student_academic_requests ALTER COLUMN request_code SET DEFAULT academic_code('REQ-ACA','academic_request_number',4);
-ALTER TABLE student_academic_requests ADD COLUMN contact TEXT;
-CREATE SEQUENCE teaching_request_number;
-SELECT setval('teaching_request_number',coalesce(max(substring(request_code from '^TRQ-[0-9]{4}-([0-9]{1,12})$')::bigint),0)+1,false) FROM teaching_schedule_requests;
-ALTER TABLE teaching_schedule_requests ALTER COLUMN request_code SET DEFAULT academic_code('TRQ','teaching_request_number',4);
-CREATE INDEX idx_teaching_request_class ON teaching_schedule_requests(class_id,status);
-
-CREATE VIEW academic_request_records AS
-SELECT r.id,s.branch_id,s.owner_id,s.department_id,r.submitted_at,r.contact,
-  jsonb_strip_nulls(jsonb_build_object('id',r.id,'requestCode',r.request_code,'studentId',s.id,'studentCode',s.data->>'studentCode',
-    'studentName',s.data->>'fullName','studentPhone',s.data->>'phone','enrollmentId',r.enrollment_id,
-    'currentCourseId',k.id,'currentCourseName',k.name,'currentClassId',c.id,'currentClassCode',c.class_code,
-    'targetClassId',t.id,'targetClassCode',t.class_code,'requestType',lower(r.request_type),'reason',r.reason,
-    'detailNote',r.detail_note,'effectiveDate',r.effective_date,'holdUntilDate',r.hold_until_date,'status',crm_status(r.status),
-    'submittedAt',r.submitted_at,'reviewedByUserId',u.id,'reviewedByName',coalesce(e.full_name,u.username),
-    'reviewedAt',r.reviewed_at,'resolutionNote',r.resolution_note)) AS data
-FROM student_academic_requests r JOIN academic_student_records s ON s.id=r.student_id JOIN course_catalogs k ON k.id=r.current_course_id
-LEFT JOIN classes c ON c.id=r.current_class_id LEFT JOIN classes t ON t.id=r.target_class_id
-LEFT JOIN user_accounts u ON u.id=r.reviewed_by_user_id LEFT JOIN employee_profiles e ON e.user_id=u.id
-WHERE r.request_type<>'SUPPORT';
-
-CREATE VIEW teaching_request_records AS
-SELECT r.id,r.class_id,c.branch_id,t.user_id AS owner_id,t.department_id,r.requested_at,
-  jsonb_strip_nulls(jsonb_build_object('id',r.id,'requestCode',r.request_code,'classId',c.id,'classCode',c.class_code,
-    'className',c.class_name,'courseId',k.id,'courseName',k.name,'branchId',b.code,'branchName',b.name,
-    'teacherId',t.user_id,'teacherCode',t.employee_code,'teacherName',t.full_name,'studyDays',r.study_days,
-    'startTime',r.start_time,'endTime',r.end_time,'startDate',r.start_date,'note',r.note,'status',crm_status(r.status),
-    'requestedAt',r.requested_at,'reviewedByName',coalesce(e.full_name,u.username),'reviewedAt',r.reviewed_at,
-    'reviewNote',r.review_note)) AS data
-FROM teaching_schedule_requests r JOIN classes c ON c.id=r.class_id JOIN course_catalogs k ON k.id=c.course_id
-JOIN branches b ON b.id=c.branch_id JOIN employee_profiles t ON t.id=r.teacher_id
-LEFT JOIN user_accounts u ON u.id=r.reviewed_by_user_id LEFT JOIN employee_profiles e ON e.user_id=u.id;
-
-ALTER TABLE class_assignments ADD COLUMN close_reason TEXT;
-CREATE TABLE submission_grade_audits (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  submission_id UUID NOT NULL REFERENCES assignment_submissions(id) ON DELETE RESTRICT,
-  previous_score NUMERIC(6,2),
-  next_score NUMERIC(6,2),
-  changed_by_user_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
-  note TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX idx_submission_grade_audits_submission ON submission_grade_audits(submission_id);
-CREATE INDEX idx_assignment_submissions_class_status ON assignment_submissions(class_id,status);
-
-CREATE VIEW teaching_sessions AS
-SELECT s.id,s.class_id AS "classId",c.class_code AS "classCode",k.id AS "courseId",k.name AS "courseName",
-  b.name AS "branchName",coalesce(t.user_id::text,'') AS "teacherId",coalesce(t.full_name,'Chưa phân công') AS "teacherName",
-  s.session_number AS "sessionNumber",s.week_index AS "weekIndex",s.session_date::text AS "sessionDate",
-  s.start_time AS "startTime",s.end_time AS "endTime",coalesce(s.room_label,'') AS "roomLabel",
-  lower(s.activity_type) AS "activityType",s.official_title AS "officialTitle"
-FROM schedule_sessions s JOIN classes c ON c.id=s.class_id JOIN course_catalogs k ON k.id=c.course_id
-JOIN branches b ON b.id=c.branch_id LEFT JOIN employee_profiles t ON t.id=coalesce(s.teacher_id,c.teacher_id)
-WHERE s.status<>'CANCELLED';
-
-CREATE VIEW teaching_plans AS
-SELECT p.id,p.session_id AS "sessionId",p.class_id AS "classId",e.user_id AS "teacherId",p.topic_title AS "topicTitle",
-  p.lc_content AS "lcContent",p.rc_content AS "rcContent",p.learning_objectives AS "learningObjectives",
-  p.material_links AS "materialLinks",p.homework_brief AS "homeworkBrief",p.teacher_note AS "teacherNote",
-  lower(p.status) AS "completionStatus",p.updated_at AS "updatedAt"
-FROM teaching_session_plans p JOIN employee_profiles e ON e.id=p.teacher_id;
-
-CREATE VIEW teaching_assignments AS
-SELECT a.id,a.code,a.class_id AS "classId",c.class_code AS "classCode",a.session_id AS "sessionId",s.session_number AS "sessionNumber",
-  a.title,a.instructions,a.attachment_url AS "attachmentUrl",a.assigned_date::text AS "assignedDate",a.due_at AS "dueAt",
-  lower(a.submission_format) AS "submissionFormat",a.max_score AS "maxScore",a.is_demo_test AS "isDemoTest",
-  a.part_max_questions AS "partMaxQuestions",lower(a.target_scope) AS "targetScope",a.target_group_label AS "targetGroupLabel",
-  a.target_student_ids AS "targetStudentIds",lower(a.status) AS status,a.closed_at AS "closedAt",t.user_id AS "createdByTeacherId",
-  t.full_name AS "createdByTeacherName",a.created_at AS "createdAt"
-FROM class_assignments a JOIN classes c ON c.id=a.class_id JOIN schedule_sessions s ON s.id=a.session_id AND s.class_id=a.class_id
-JOIN employee_profiles t ON t.id=a.created_by_teacher_id;
-
-CREATE VIEW teaching_submissions AS
-SELECT s.id,s.assignment_id AS "assignmentId",s.class_id AS "classId",p.id AS "studentId",p.student_code AS "studentCode",
-  p.full_name AS "studentName",crm_status(s.status) AS status,s.submission_url AS "submissionUrl",s.student_answer_note AS "studentAnswerNote",
-  s.lc_correct AS "lcCorrect",s.rc_correct AS "rcCorrect",s.demo_scores AS "demoScores",lower(s.evaluation_outcome) AS "evaluationOutcome",
-  s.submitted_at AS "submittedAt",s.score,s.teacher_feedback AS "teacherFeedback",t.user_id AS "gradedByTeacherId",
-  t.full_name AS "gradedByTeacherName",s.graded_at AS "gradedAt"
-FROM assignment_submissions s JOIN class_assignments a ON a.id=s.assignment_id AND a.class_id=s.class_id
-JOIN student_profiles p ON p.id=s.student_id LEFT JOIN employee_profiles t ON t.id=s.graded_by_teacher_id;
-
-CREATE VIEW teaching_grades AS
-SELECT g.id,g.class_id AS "classId",c.class_code AS "classCode",p.id AS "studentId",p.student_code AS "studentCode",p.full_name AS "studentName",
-  lower(g.category) AS category,g.assessment_title AS "assessmentTitle",g.exam_date::text AS "examDate",
-  g.max_listening_score AS "maxListeningScore",g.max_reading_score AS "maxReadingScore",g.max_total_score AS "maxTotalScore",
-  g.listening_score AS "listeningScore",g.reading_score AS "readingScore",g.total_score AS "totalScore",
-  g.part_breakdown AS "partBreakdown",g.teacher_comment AS "teacherComment",e.user_id AS "updatedByTeacherId",
-  e.full_name AS "updatedByTeacherName",g.updated_at AS "updatedAt"
-FROM official_exam_grades g JOIN classes c ON c.id=g.class_id JOIN student_profiles p ON p.id=g.student_id
-JOIN employee_profiles e ON e.id=g.updated_by_teacher_id;
-
-CREATE VIEW teaching_grade_history AS
-SELECT l.id,l.grade_id AS "gradeId",l.class_id AS "classId",p.full_name AS "studentName",g.assessment_title AS "assessmentTitle",
-  l.previous_total AS "previousTotal",l.next_total AS "nextTotal",coalesce(e.full_name,u.username) AS "changedByName",
-  l.changed_at AS "changedAt",l.note FROM grade_audit_logs l JOIN official_exam_grades g ON g.id=l.grade_id
-JOIN student_profiles p ON p.id=l.student_id JOIN user_accounts u ON u.id=l.changed_by_user_id LEFT JOIN employee_profiles e ON e.user_id=u.id
-UNION ALL
-SELECT l.id,s.id,s.class_id,p.full_name,concat('[',a.code,'] ',a.title),l.previous_score,l.next_score,coalesce(e.full_name,u.username),
-  l.created_at,l.note FROM submission_grade_audits l JOIN assignment_submissions s ON s.id=l.submission_id
-JOIN class_assignments a ON a.id=s.assignment_id JOIN student_profiles p ON p.id=s.student_id
-JOIN user_accounts u ON u.id=l.changed_by_user_id LEFT JOIN employee_profiles e ON e.user_id=u.id;
-
-CREATE VIEW student_submission_results AS
-SELECT s.id,s."studentId" AS student_id,
-  jsonb_strip_nulls(jsonb_build_object('assignmentId',s."assignmentId",'studentId',s."studentId",
-    'status',CASE WHEN s.status='NotSubmitted' THEN 'todo' WHEN s.status='ReturnedForRevision' THEN 'failed'
-      WHEN s.status='Graded' THEN coalesce(s."evaluationOutcome",'passed') ELSE 'submitted' END,
-    'driveLink',s."submissionUrl",'studentAnswerNote',s."studentAnswerNote",
-    'partScores',CASE WHEN s."lcCorrect" IS NOT NULL AND s."rcCorrect" IS NOT NULL
-      THEN jsonb_build_object('lc',s."lcCorrect",'rc',s."rcCorrect") END,
-    'demoScores',CASE WHEN s."demoScores" IS NOT NULL THEN jsonb_build_object('lc',s."demoScores"->'lcScore',
-      'rc',s."demoScores"->'rcScore','total',s."demoScores"->'totalScore') END,
-    'isConfirmedByTeacher',s."demoScores"->'isConfirmedByTeacher','teacherFeedback',s."teacherFeedback",
-    'teacherComment',s."teacherFeedback",'gradedByTeacherName',s."gradedByTeacherName",'gradedAt',s."gradedAt",
-    'submittedAt',s."submittedAt")) || jsonb_build_object('score',s.score) AS data
-FROM teaching_submissions s;
 
 ALTER TABLE center_info ADD COLUMN intro TEXT NOT NULL DEFAULT '';
 ALTER TABLE job_posts ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
@@ -2563,3 +1504,253 @@ SELECT r.attempt_id,jsonb_build_object('attemptId',r.attempt_id,'testId',r.test_
   'partStats',r.part_stats,'strongParts',r.strong_parts,'improvementParts',r.improvement_parts,
   'reviews',r.reviews,'status',lower(r.status),'submittedAt',r.submitted_at) AS metrics
 FROM test_results r;
+
+CREATE TABLE consultation_requests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  schedule_id UUID REFERENCES classes(id) ON DELETE RESTRICT,
+  details JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_consultation_requests_created ON consultation_requests (created_at DESC, id);
+
+INSERT INTO departments (code, name) VALUES ('dept-board', 'Ban Giám đốc & Quản trị')
+ON CONFLICT (code) DO NOTHING;
+
+ALTER TABLE classes DROP COLUMN teacher_id;
+ALTER TABLE schedule_sessions DROP COLUMN teacher_id;
+ALTER TABLE employee_profiles DROP COLUMN verified_toeic_score, DROP COLUMN specializations,
+  ADD CONSTRAINT employee_profiles_admin_profile CHECK (profile_type = 'EMPLOYEE');
+
+-- Each catalog has its own sequence. Old links and imported identifiers remain valid.
+CREATE FUNCTION assign_catalog_identifiers() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  code_column text := TG_ARGV[0];
+  prefix text := TG_ARGV[1];
+  title_column text := TG_ARGV[2];
+  counter regclass := format('%I.%I', TG_TABLE_SCHEMA, TG_TABLE_NAME || '_number')::regclass;
+  fields jsonb := to_jsonb(NEW);
+  previous jsonb;
+  changes jsonb := '{}';
+  allocated text;
+  slug_base text;
+  candidate text;
+  in_use boolean;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN previous := to_jsonb(OLD); END IF;
+  IF code_column <> '' AND nullif(fields->>code_column,'') IS NULL THEN
+    allocated := nullif(previous->>code_column,'');
+    IF allocated IS NULL THEN
+      LOOP
+        allocated := prefix || '-' || nextval(counter)::text;
+        EXECUTE format('SELECT EXISTS(SELECT FROM %I.%I WHERE %I = $1)', TG_TABLE_SCHEMA, TG_TABLE_NAME, code_column)
+          INTO in_use USING allocated;
+        EXIT WHEN NOT in_use;
+      END LOOP;
+    END IF;
+    changes := changes || jsonb_build_object(code_column,allocated);
+  END IF;
+  IF title_column <> '' AND nullif(fields->>'slug','') IS NULL THEN
+    candidate := nullif(previous->>'slug','');
+    IF candidate IS NULL THEN
+      slug_base := trim(both '-' FROM regexp_replace(lower(translate(
+        regexp_replace(normalize(fields->>title_column,NFD),'[̀-ͯ]','','g'),'Đđ','dd')),
+        '[^a-z0-9]+','-','g'));
+      LOOP
+        allocated := coalesce(allocated, prefix || '-' || nextval(counter)::text);
+        candidate := concat_ws('-', nullif(rtrim(left(slug_base,110),'-'),''), lower(allocated));
+        EXECUTE format('SELECT EXISTS(SELECT FROM %I.%I WHERE slug = $1)', TG_TABLE_SCHEMA,TG_TABLE_NAME)
+          INTO in_use USING candidate;
+        IF NOT in_use AND TG_TABLE_NAME IN ('news_posts','learning_materials','student_achievements') THEN
+          SELECT EXISTS (SELECT FROM catalog_reserved_slugs WHERE slug=candidate) INTO in_use;
+        END IF;
+        EXIT WHEN NOT in_use;
+        allocated := NULL;
+      END LOOP;
+    END IF;
+    changes := changes || jsonb_build_object('slug',candidate);
+  END IF;
+  IF TG_TABLE_NAME = 'test_definitions' AND TG_OP = 'INSERT' AND jsonb_typeof(fields->'authoring_draft') = 'object' THEN
+    changes := changes || jsonb_build_object('authoring_draft',(fields->'authoring_draft') || changes);
+  END IF;
+  NEW := jsonb_populate_record(NEW,changes);
+  RETURN NEW;
+END;
+$$;
+
+CREATE SEQUENCE course_catalogs_number;
+CREATE TRIGGER course_catalogs_identifiers BEFORE INSERT OR UPDATE OF code, slug ON course_catalogs
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('code','KH','name');
+
+CREATE SEQUENCE classes_number;
+CREATE TRIGGER classes_identifiers BEFORE INSERT OR UPDATE OF class_code ON classes
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('class_code','LOP','');
+
+CREATE SEQUENCE tuition_policies_number;
+CREATE TRIGGER tuition_policies_identifiers BEFORE INSERT OR UPDATE OF policy_code ON tuition_policies
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('policy_code','HP','');
+
+CREATE SEQUENCE branches_number;
+CREATE TRIGGER branches_identifiers BEFORE INSERT OR UPDATE OF code ON branches
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('code','cs','');
+
+CREATE SEQUENCE score_scale_versions_number;
+CREATE TRIGGER score_scale_versions_identifiers BEFORE INSERT OR UPDATE OF version_code ON score_scale_versions
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('version_code','TD','');
+
+CREATE SEQUENCE toeic_conversion_versions_number;
+CREATE TRIGGER toeic_conversion_versions_identifiers BEFORE INSERT OR UPDATE OF version_code ON toeic_conversion_versions
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('version_code','QD','');
+
+CREATE SEQUENCE toeic_milestones_number;
+CREATE TRIGGER toeic_milestones_identifiers BEFORE INSERT OR UPDATE OF code ON toeic_milestones
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('code','MOC','');
+
+CREATE SEQUENCE learning_materials_number;
+CREATE TRIGGER learning_materials_identifiers BEFORE INSERT OR UPDATE OF code, slug ON learning_materials
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('code','TL','title');
+
+CREATE SEQUENCE test_definitions_number;
+CREATE TRIGGER test_definitions_identifiers BEFORE INSERT OR UPDATE OF code, slug ON test_definitions
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('code','DE','title');
+
+CREATE SEQUENCE study_zone_exercises_number;
+CREATE TRIGGER study_zone_exercises_identifiers BEFORE INSERT OR UPDATE OF code, slug ON study_zone_exercises
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('code','BT','title');
+
+CREATE SEQUENCE study_zone_topics_number;
+CREATE TRIGGER study_zone_topics_identifiers BEFORE INSERT OR UPDATE OF slug ON study_zone_topics
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('','CD','title');
+
+CREATE SEQUENCE news_posts_number;
+CREATE TRIGGER news_posts_identifiers BEFORE INSERT OR UPDATE OF slug ON news_posts
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('','TIN','title');
+
+CREATE SEQUENCE job_posts_number;
+CREATE TRIGGER job_posts_identifiers BEFORE INSERT OR UPDATE OF slug ON job_posts
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('','TDUNG','title');
+
+CREATE SEQUENCE student_achievements_number;
+CREATE TRIGGER student_achievements_identifiers BEFORE INSERT OR UPDATE OF slug ON student_achievements
+FOR EACH ROW EXECUTE FUNCTION assign_catalog_identifiers('','VD','display_student_name');
+
+CREATE FUNCTION directory_search_text(value text) RETURNS text
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT translate(lower(regexp_replace(normalize(value, NFD), '[̀-ͯ]', '', 'g')), 'đ', 'd')
+$$;
+
+CREATE INDEX idx_user_accounts_student_directory ON user_accounts (created_at DESC, id)
+  WHERE account_type='STUDENT' AND deleted_at IS NULL;
+
+INSERT INTO permissions (code, module) VALUES ('student_accounts.view', 'student_accounts')
+ON CONFLICT (code) DO NOTHING;
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
+WHERE r.code='ADMIN' AND p.code='student_accounts.view'
+ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION directory_search_text(value text) RETURNS text
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT translate(lower(regexp_replace(normalize(value, NFD), '[̀-ͯ]', '', 'g')), 'Đđ', 'dd')
+$$;
+
+-- Starter outcomes used by the course catalog. Existing center configurations take precedence.
+INSERT INTO toeic_milestones (label, min_score, target_score, skill_category, display_order)
+SELECT score::text || '+ TOEIC', score, 990, 'LISTENING_READING', position
+FROM (VALUES (350, 1), (450, 2), (700, 3)) AS defaults(score, position)
+WHERE NOT EXISTS (SELECT 1 FROM toeic_milestones)
+ORDER BY position;
+
+-- Restore the three sections of the original Foundation page for the existing local catalog.
+-- Only repair the incomplete form submission; leave subsequently authored sections alone.
+WITH original AS (
+  SELECT $content${
+  "heading": "GIỚI THIỆU KHÓA HỌC",
+  "paragraphs": [
+    "TOEIC Foundation là khóa học được thiết kế dành riêng cho người mất gốc tiếng Anh lâu năm, không thể nghe audio các âm cơ bản, các từ vựng đơn lẻ và đọc hiểu từ vựng tiếng Anh ở mức độ tối thiểu."
+  ],
+  "bullets": [
+    {
+      "id": "intro-1",
+      "lead": "Bản chất của học mọi ngôn ngữ đều bắt nguồn từ nghe trước (âm thanh)",
+      "text": "chứ không phải học đọc trước, như vậy người học sẽ học nhanh hơn và yêu ngôn ngữ này hơn là áp dụng học từ đọc trước, điều đó làm cho người học sẽ đạt mục tiêu đúng dự định và không bị bỏ dở giữa chừng."
+    },
+    {
+      "id": "intro-2",
+      "lead": "Học từ căn bản sẽ làm cho người học không áp lực",
+      "text": "và xây dựng được nền tảng thật chắc cho hành trình dài hơn sau này, giống như xây dựng một ngôi nhà, nhà càng cao thì móng phải càng sâu và chắc."
+    }
+  ],
+  "images": [
+    {
+      "src": "/courses/foundation-introduction.webp",
+      "alt": "Học viên lớp Foundation TOEIC tại trung tâm",
+      "caption": "Môi trường học tập thân thiện, bám sát tiến độ từng học viên"
+    }
+  ]
+}$content$::jsonb AS intro,
+         $content${
+  "heading": "LỢI ÍCH CỦA HỌC VIÊN",
+  "image": "/courses/foundation-benefits.webp",
+  "imageAlt": "Không khí giờ học thực tế tại lớp Foundation TOEIC",
+  "items": [
+    {
+      "id": "ben-1",
+      "title": "Ngữ âm",
+      "description": "Chuẩn hóa phát âm, biết cách tra phiên âm, tự tin đọc rõ ràng bất kỳ từ vựng TOEIC nào dựa trên phiên âm của nó."
+    },
+    {
+      "id": "ben-2",
+      "title": "Từ vựng",
+      "description": "Xây dựng nền tảng từ vựng với 300 từ, giúp người học hoàn toàn có thể nghe, nhắc lại và dịch nghĩa ngay lập tức."
+    },
+    {
+      "id": "ben-3",
+      "title": "Nghe hiểu",
+      "description": "Nghe hiểu 50% các câu đơn độ dài 3–5 từ trong TOEIC và trong đời sống."
+    },
+    {
+      "id": "ben-4",
+      "title": "Thói quen học tập",
+      "description": "Rèn luyện thói quen học tập tập trung và bền bỉ với 3 giờ học mỗi ngày."
+    }
+  ]
+}$content$::jsonb AS benefits,
+         $content${
+  "heading": "ĐẦU RA KỲ VỌNG CỦA KHÓA",
+  "items": [
+    "Nghe hiểu sâu thành thạo câu đơn",
+    "Nắm được 5 bước luyện nghe hiểu chuyên sâu",
+    "Hiểu và phản xạ nhanh câu đơn dài trong Part 2",
+    "Nghe hiểu 50% đoạn hội thoại tiếng Anh thương mại ngắn",
+    "Đạt tối thiểu 60/100 câu nghe của đề thi TOEIC thật"
+  ],
+  "media": {
+    "thumbnailUrl": "/courses/foundation-outcomes.webp",
+    "videoUrl": "https://www.youtube.com/embed/ysz5S6PUM-U",
+    "title": "Chia sẻ kinh nghiệm học tập & lộ trình Foundation TOEIC"
+  }
+}$content$::jsonb AS outcomes
+)
+UPDATE course_catalogs AS course
+SET introduction = original.intro,
+    benefits = original.benefits,
+    expected_outcomes = original.outcomes
+FROM original
+WHERE course.slug = 'foundation-toeic-xay-nen-kh-1' AND course.code = 'KH-1'
+  AND course.deleted_at IS NULL
+  AND (course.introduction IS NULL OR (
+    course.introduction->'paragraphs' = original.intro->'paragraphs'
+    AND coalesce(course.introduction->'bullets', '[]') = '[]'
+    AND coalesce(course.introduction->'images', '[]') = '[]'
+    AND coalesce(course.introduction->>'heading', course.name) IN (course.name, original.intro->>'heading', '')
+  ))
+  AND (course.benefits IS NULL OR (
+    coalesce(course.benefits->'items', '[]') = '[]' AND coalesce(course.benefits->>'image', '') = ''
+    AND (coalesce(course.benefits->>'heading', '') IN ('', original.benefits->>'heading')
+      OR replace(course.benefits->>'heading','–','-') = (
+        SELECT string_agg(replace((item->>'title') || ': ' || (item->>'description'), '–', '-'), ' ' ORDER BY n)
+        FROM jsonb_array_elements(original.benefits->'items') WITH ORDINALITY AS list(item,n)
+      ))
+  ))
+  AND course.expected_outcomes IS NULL;

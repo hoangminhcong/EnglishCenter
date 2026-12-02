@@ -2,9 +2,6 @@ import { STAFF_API_ENDPOINTS } from '@/services/api/endpoints'
 import { staffHttpClient } from '@/services/api/httpClient'
 
 export interface ReportsSummaryDto {
-  enrollmentTrend6M: { label: string; value: number }[]
-  revenueByMonth6M: { label: string; value: number; formattedValue: string }[]
-  attendanceByBranch: { label: string; value: number; formattedValue: string }[]
   testOnlineAttemptsByCollection: { label: string; value: number; color: string }[]
   topTestsTable: {
     id: string

@@ -127,8 +127,10 @@ export async function replaceLinks(id: string, requested: string[], db: DbClient
 export async function lookup(db: DbClient = pool) {
   const { rows } = await db.query(`SELECT
     (SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s."versionCode"),'[]') FROM
-      (SELECT id,version_code AS "versionCode",title AS name,total_min AS "totalMin",total_max AS "totalMax",lower(status) AS status
-       FROM score_scale_versions WHERE status='ACTIVE') s) AS scales,
+      (SELECT id,version_code AS "versionCode",title AS name,total_min AS "totalMin",total_max AS "totalMax",lower(status) AS status,
+       (skill_category='LISTENING_READING' AND EXISTS(SELECT 1 FROM toeic_conversion_versions v
+         WHERE v.scale_version_id=scale.id AND v.status='ACTIVE')) AS "publicationReady"
+       FROM score_scale_versions scale WHERE status='ACTIVE') s) AS scales,
     (SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.code),'[]') FROM
       (SELECT id,code,label,min_score AS "minScore",target_score AS "maxScore" FROM toeic_milestones WHERE is_active) m) AS milestones`);
   return rows[0];

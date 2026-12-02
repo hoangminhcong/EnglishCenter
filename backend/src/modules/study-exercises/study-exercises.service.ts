@@ -1,7 +1,7 @@
 import { inTransaction, pool, type DbClient } from '../../config/db.ts';
 import { AppError } from '../../shared/errors/app-error.ts';
-import { requireAcademicAccess } from '../../shared/types/academic-access.ts';
-import { checkBodyId, type SalesAccess } from '../../shared/types/sales-access.ts';
+import { requireContentAccess } from '../../shared/types/content-access.ts';
+import { checkBodyId, type ContentAccess } from '../../shared/types/content-access.ts';
 import { exerciseTopic } from '../study-zone/study-zone.service.ts';
 import * as repo from './study-exercises.repository.ts';
 import type { Exercise, Review, Submission } from './study-exercises.schema.ts';
@@ -45,23 +45,23 @@ export async function publicExercise(id: string) {
   return exercise;
 }
 
-export async function managedExercise(id: string, access: SalesAccess) {
+export async function managedExercise(id: string, access: ContentAccess) {
   const exercise = await repo.detail(id);
   if (!exercise) throw AppError.notFound('Không tìm thấy bài luyện tập.');
-  requireAcademicAccess(access, exercise);
+  requireContentAccess(access, exercise);
   return exercise.data;
 }
 
-export async function save(id: string | undefined, input: Exercise, write: SalesAccess, publish: SalesAccess, db: DbClient = pool) {
+export async function save(id: string | undefined, input: Exercise, write: ContentAccess, publish: ContentAccess, db: DbClient = pool) {
   if (input.id) checkBodyId(id ?? '', input.id);
   return inTransaction(async tx => {
     const old = id ? await repo.lockExercise(id, tx) : undefined;
     if (id && !old) throw AppError.notFound('Không tìm thấy bài luyện tập.');
-    if (old) requireAcademicAccess(write, old);
+    if (old) requireContentAccess(write, old);
     const topic = await exerciseTopic(input.topicId, write, tx);
     if (input.status === 'published' || input.status !== (old?.status.toLowerCase() ?? 'draft')) {
-      if (old) requireAcademicAccess(publish, old);
-      requireAcademicAccess(publish, topic);
+      if (old) requireContentAccess(publish, old);
+      requireContentAccess(publish, topic);
     }
     if (input.category !== topic.data.category) throw AppError.badRequest('Chủ đề đã chọn không thuộc danh mục của bài.');
     validateQuestions(input);

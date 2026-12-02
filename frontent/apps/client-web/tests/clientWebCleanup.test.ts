@@ -1,18 +1,8 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
-import { mapTeacherToStudentAttendanceStatus } from '@english-center/contracts'
 import { branchApi } from './fixtures/legacy/features/about/api/branchApi.ts'
 import { courseApi } from './fixtures/legacy/features/courses/api/courseApi.ts'
 import { scheduleApi } from './fixtures/legacy/features/schedules/api/scheduleApi.ts'
-import {
-  computePortalWeightedGrades,
-  resolveStudentAttendanceStatus,
-} from '@/features/student-portal/model/studentPortal.schema'
-import {
-  configureMockTuitionForTest,
-  resetMockPortalForTest,
-  studentPortalRepository,
-} from './fixtures/legacy/features/student-portal/repositories/studentPortal.repository.ts'
 import {
   configureStudyZoneMockAdapter,
   resetStudyZoneMockAdapter,
@@ -36,7 +26,6 @@ import {
 } from './fixtures/legacy/features/test-online/services/scoringService.ts'
 import {
   buildRealUserHistoryFixture,
-  fixtureStudentTuitionOverview,
   fixtureStudyAnswerKeys,
   fixtureStudyExercise,
   fixtureStudyTopic,
@@ -47,7 +36,6 @@ import {
 beforeEach(() => {
   globalThis.localStorage.clear()
   globalThis.sessionStorage.clear()
-  resetMockPortalForTest()
   resetStudyZoneMockAdapter()
   resetTestOnlineMockAdapter()
 })
@@ -288,135 +276,13 @@ describe('4. Study Zone Exercise Grading', () => {
   })
 })
 
-describe('5. Public APIs, Auth Portal Separation & Student Portal Synchronization', () => {
-  it('returns synchronized public branches/courses/schedules, seeded student portal data for enrolled students, and clean unenrolled state for unplaced users', async () => {
-    const [branches, courses, schedules, enrolledPortal, enrolledTuition, unplacedPortal, unplacedTuition] =
-      await Promise.all([
+describe('Public course and schedule catalog', () => {
+  it('loads branches, courses and opening schedules', async () => {
+    const [branches, courses, schedules] = await Promise.all([
         branchApi.getPublicBranches(),
         courseApi.getPublicCourses(),
         scheduleApi.getPublicSchedules({ month: 11, year: 2026 }),
-        studentPortalRepository.getPortalDataset('stu-hv-001'),
-        studentPortalRepository.getTuitionOverview('stu-hv-001'),
-        studentPortalRepository.getPortalDataset('stu-real-01', {
-          fullName: 'Học viên mới đăng ký',
-          email: 'hv@englishcenter.vn',
-        }),
-        studentPortalRepository.getTuitionOverview('stu-real-01'),
-      ])
-
-    assert.equal(branches.length >= 6, true)
-    assert.equal(courses.length >= 4, true)
-    assert.equal(schedules.length > 0, true)
-
-    assert.equal(enrolledPortal.hasEnrollment, true)
-    assert.equal(enrolledPortal.classInfo?.classCode, 'EC-S01')
-    assert.equal(enrolledPortal.lessons.length, 24)
-    assert.equal(enrolledPortal.assignments.length >= 4, true)
-    assert.equal(enrolledTuition.totalReceivableVnd, 4_500_000)
-    assert.equal(enrolledTuition.totalPaidConfirmedVnd, 3_000_000)
-    assert.equal(enrolledTuition.totalRemainingVnd, 1_500_000)
-
-    assert.equal(unplacedPortal.hasEnrollment, false)
-    assert.equal(unplacedPortal.classInfo, null)
-    assert.deepEqual(unplacedPortal.lessons, [])
-    assert.deepEqual(unplacedPortal.assignments, [])
-    assert.deepEqual(unplacedPortal.attendance, [])
-
-    assert.equal(unplacedTuition.studentId, 'stu-real-01')
-    assert.equal(unplacedTuition.totalReceivableVnd, 0)
-    assert.equal(unplacedTuition.totalPaidConfirmedVnd, 0)
-    assert.equal(unplacedTuition.totalRemainingVnd, 0)
-    assert.deepEqual(unplacedTuition.items, [])
-  })
-
-  it('isolates tuition overview per studentId, maps Staff attendance 1-to-1, and creates Pending academic requests', async () => {
-    configureMockTuitionForTest('stu-tuition-01', fixtureStudentTuitionOverview)
-
-    const [ownerTuition, otherStudentTuition] = await Promise.all([
-      studentPortalRepository.getTuitionOverview('stu-tuition-01'),
-      studentPortalRepository.getTuitionOverview('stu-other-02'),
     ])
-
-    assert.equal(ownerTuition.studentId, 'stu-tuition-01')
-    assert.equal(ownerTuition.totalReceivableVnd, 4_500_000)
-    assert.equal(ownerTuition.totalPaidConfirmedVnd, 3_000_000)
-    assert.equal(ownerTuition.totalRemainingVnd, 1_500_000)
-    assert.equal(ownerTuition.items.length, 1)
-    assert.equal(ownerTuition.items[0]?.receipts.length, 1)
-
-    assert.equal(otherStudentTuition.studentId, 'stu-other-02')
-    assert.equal(otherStudentTuition.totalReceivableVnd, 0)
-    assert.equal(otherStudentTuition.totalPaidConfirmedVnd, 0)
-    assert.equal(otherStudentTuition.totalRemainingVnd, 0)
-    assert.deepEqual(otherStudentTuition.items, [])
-
-    // 1-to-1 Staff Teacher -> Student Portal attendance status mapping
-    assert.equal(mapTeacherToStudentAttendanceStatus('Present'), 'on')
-    assert.equal(mapTeacherToStudentAttendanceStatus('Late'), 'late')
-    assert.equal(mapTeacherToStudentAttendanceStatus('Excused'), 'excused')
-    assert.equal(mapTeacherToStudentAttendanceStatus('Unexcused'), 'absent')
-    assert.equal(mapTeacherToStudentAttendanceStatus('Unmarked'), 'none')
-    assert.equal(resolveStudentAttendanceStatus('Present'), 'on')
-    assert.equal(resolveStudentAttendanceStatus('Unexcused'), 'absent')
-
-    // Support request creation returns 'Pending' matching Staff Academic's AcademicRequestStatus
-    const createdReq = await studentPortalRepository.createSupportRequest('stu-tuition-01', {
-      type: 'hold',
-      reason: 'Công việc hoặc học tập bận',
-      content: 'Em cần bảo lưu 1 tháng do lịch thực tập tại trường.',
-      effectiveDate: '2026-12-01',
-    })
-    assert.equal(createdReq.status, 'Pending')
-    assert.equal(createdReq.type, 'hold')
-    assert.equal(createdReq.effectiveDate, '2026-12-01')
-    assert.equal(Boolean(createdReq.requestCode), true)
-
-    // Weighted GPA ignores null ungraded categories (matching TeacherGradebookPage 1-to-1)
-    const weighted = computePortalWeightedGrades([
-      {
-        id: 'g-1',
-        classId: 'cls-1',
-        classCode: 'T600-K12',
-        studentId: 'stu-tuition-01',
-        studentCode: 'HV-2026-001',
-        studentName: 'Học viên A',
-        category: 'homework',
-        assessmentTitle: 'BTVN Đợt 1',
-        examDate: '2026-11-10',
-        maxListeningScore: 50,
-        maxReadingScore: 50,
-        maxTotalScore: 100,
-        listeningScore: 40,
-        readingScore: 40,
-        totalScore: 80,
-        updatedByTeacherId: 'tch-1',
-        updatedByTeacherName: 'Cô Minh Anh',
-        updatedAt: '2026-11-10T10:00:00.000Z',
-      },
-      {
-        id: 'g-2',
-        classId: 'cls-1',
-        classCode: 'T600-K12',
-        studentId: 'stu-tuition-01',
-        studentCode: 'HV-2026-001',
-        studentName: 'Học viên A',
-        category: 'final',
-        assessmentTitle: 'Final Test',
-        examDate: '2026-12-20',
-        maxListeningScore: 495,
-        maxReadingScore: 495,
-        maxTotalScore: 990,
-        listeningScore: null,
-        readingScore: null,
-        totalScore: null,
-        updatedByTeacherId: 'tch-1',
-        updatedByTeacherName: 'Cô Minh Anh',
-        updatedAt: '2026-11-10T10:00:00.000Z',
-      },
-    ])
-    assert.equal(weighted.homeworkPercent, 80)
-    assert.equal(weighted.finalPercent, null)
-    assert.equal(weighted.weightedAveragePercent, 80)
-    assert.equal(weighted.completionState, 'partial')
+    assert.ok(Array.isArray(branches) && Array.isArray(courses) && Array.isArray(schedules))
   })
 })

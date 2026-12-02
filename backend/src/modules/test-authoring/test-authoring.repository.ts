@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { pool, type DbClient } from '../../config/db.ts';
 import { toeicParts } from '../../shared/constants/toeic-parts.ts';
-import { academicParams } from '../../shared/types/academic-access.ts';
-import { scopedRecords, type SalesAccess, type SalesOwner } from '../../shared/types/sales-access.ts';
+import { contentParams } from '../../shared/types/content-access.ts';
+import { scopedRecords, type ContentAccess, type ContentOwner } from '../../shared/types/content-access.ts';
 import type { Content, Editable, Metadata, Status } from './test-authoring.schema.ts';
 
 type History = {
   versionId: string; versionNumber: number; versionCode: string; publishedAt: string; publishedBy: string;
   totalQuestions: number; scoreScaleVersionCode: string; changeNote: string;
 };
-export type RecordRow = SalesOwner & {
+export type RecordRow = ContentOwner & {
   id: string; metadata: Metadata; authoring_draft: Editable | null; status: Status; attempts_count: number;
   active_version_number: number; version_id: string | null; next_version: number; protected: boolean;
   current_content: Content; history: History[]; updated_at: string; pinned_scoring: boolean;
@@ -35,8 +35,8 @@ const recordQuery = `SELECT d.id,owner_id,department_id,branch_id,coalesce(v.met
     'changeNote',tv.change_note) ORDER BY tv.version_number DESC) FILTER (WHERE tv.published_at IS NOT NULL OR tv.status='PUBLISHED'),'[]'::jsonb) AS history
     FROM test_versions tv LEFT JOIN employee_profiles p ON p.user_id=tv.published_by_user_id WHERE tv.test_id=d.id) h`;
 
-export async function list(access: SalesAccess, db: DbClient = pool) {
-  return (await db.query<RecordRow>(recordQuery + ' WHERE ' + scopedRecords + ' ORDER BY d.updated_at DESC,d.id', academicParams(access))).rows;
+export async function list(access: ContentAccess, db: DbClient = pool) {
+  return (await db.query<RecordRow>(recordQuery + ' WHERE ' + scopedRecords + ' ORDER BY d.updated_at DESC,d.id', contentParams(access))).rows;
 }
 export async function find(id: string, db: DbClient = pool) {
   return (await db.query<RecordRow>(recordQuery + ' WHERE d.id::text=$1', [id])).rows[0];
@@ -45,7 +45,7 @@ export async function lock(id: string, db: DbClient = pool) {
   await db.query('SELECT id FROM test_definitions WHERE id::text=$1 FOR UPDATE', [id]);
 }
 export async function author(userId: string, db: DbClient = pool) {
-  return (await db.query<SalesOwner>(`SELECT user_id AS owner_id,department_id,branch_id FROM employee_profiles
+  return (await db.query<ContentOwner>(`SELECT user_id AS owner_id,department_id,branch_id FROM employee_profiles
     WHERE user_id=$1 AND is_active AND deleted_at IS NULL`, [userId])).rows[0];
 }
 

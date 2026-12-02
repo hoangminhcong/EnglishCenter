@@ -6,7 +6,7 @@ export const publicBranchQuery = z.object({
 
 const httpUrl = z.url({ protocol: /^https?$/ });
 export const branchBody = z.object({
-  id: z.string().trim().min(1).max(64),
+  id: z.string().trim().min(1).max(64).default(''),
   name: z.string().trim().min(1).max(200),
   shortLabel: z.string().trim().max(100),
   studyMode: z.enum(['Offline', 'Online']),

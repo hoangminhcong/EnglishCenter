@@ -983,7 +983,6 @@ components:
       type: object
       required:
       - studentFullName
-      - slug
       - totalScore
       - status
       - publishedDate
@@ -1018,7 +1017,6 @@ components:
       type: object
       required:
       - studentFullName
-      - slug
       - totalScore
       - status
       - publishedDate
@@ -1054,7 +1052,6 @@ components:
       type: object
       required:
       - title
-      - slug
       - excerpt
       - status
       - position
@@ -1100,7 +1097,6 @@ components:
       type: object
       required:
       - title
-      - slug
       - excerpt
       - status
       - position
@@ -1144,7 +1140,7 @@ components:
         id: {type: string}
     StaffCMSUpsertNewsCreateBody:
       type: object
-      required: [title, slug, excerpt, category, thumbnail, blocks, status, publishedDate, author]
+      required: [title, excerpt, category, thumbnail, blocks, status, publishedDate, author]
       properties:
         title: {type: string}
         slug: {type: string}
@@ -1160,7 +1156,7 @@ components:
         id: {type: string}
     StaffCMSUpsertNewsUpdateBody:
       type: object
-      required: [title, slug, excerpt, category, thumbnail, blocks, status, publishedDate, author]
+      required: [title, excerpt, category, thumbnail, blocks, status, publishedDate, author]
       properties:
         title: {type: string}
         slug: {type: string}

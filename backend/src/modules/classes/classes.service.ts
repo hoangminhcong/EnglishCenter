@@ -5,14 +5,9 @@ import { weekdays } from '../../shared/utils/weekdays.ts';
 import * as repo from './classes.repository.ts';
 
 export type { Access } from './classes.repository.ts';
-export const { publicSchedules, actualClasses, staffSchedules, branchRef, courseRef, lockTeacher, unassigned } = repo;
-export async function academicOffering(id: string, access: repo.Access, db: DbClient = pool) {
-  const [item] = await repo.offerings(access, true, id, db);
-  if (!item) throw AppError.notFound('Không tìm thấy lớp trong phạm vi phụ trách.');
-  return item;
-}
-export function offerings(access: repo.Access, academic: boolean, db: DbClient = pool) {
-  return repo.offerings(access, academic, undefined, db);
+export const { publicSchedules, actualClasses, staffSchedules } = repo;
+export function offerings(access: repo.Access, includeLabels: boolean, db: DbClient = pool) {
+  return repo.offerings(access, includeLabels, undefined, db);
 }
 
 function buildSchedule(input: ClassInput, count: number, syllabus: Awaited<ReturnType<typeof repo.syllabus>>) {
@@ -49,13 +44,9 @@ export async function save(id: string | undefined, input: ClassInput, access: re
       if (id && !current) throw AppError.notFound('Không tìm thấy lớp trong phạm vi được phép.');
       const branch = await repo.branchRef(input.branchId, client);
       if (!branch) throw AppError.notFound('Không tìm thấy cơ sở đang hoạt động.');
-      const teacher = input.teacherId ? await repo.lockTeacher(input.teacherId, client) : undefined;
-      if (input.teacherId && !teacher) throw AppError.notFound('Không tìm thấy giảng viên đang hoạt động.');
-      const allowed = access.permissions.some(scope => scope.type === 'ALL' ||
-        (scope.type === 'BRANCH' && scope.scopeIds.includes(branch) && (!teacher || scope.scopeIds.includes(teacher.branch_id))) ||
-        (scope.type === 'OWN' && teacher?.user_id === access.userId) ||
-        (scope.type === 'TEAM' && teacher?.department_id === access.departmentId));
-      if (!allowed) throw AppError.forbidden('Cơ sở hoặc giảng viên ngoài phạm vi phân công.');
+      if (!access.permissions.some(s => s.type === 'ALL' || (s.type === 'BRANCH' && s.scopeIds.includes(branch)))) {
+        throw AppError.forbidden('Cơ sở ngoài phạm vi quản lý.');
+      }
       const course = await repo.courseRef(input.courseId, client);
       if (!course) throw AppError.notFound('Không tìm thấy khóa học đang sử dụng.');
       if (current && current.seats > 0) {
@@ -65,21 +56,11 @@ export async function save(id: string | undefined, input: ClassInput, access: re
       }
       const pinned = current?.course_id === course.id ? current.syllabus_version_id : undefined;
       const syllabus = await repo.syllabus(course.id, pinned, client);
-      const savedId = await repo.save(id, input, branch, teacher?.id ?? null, syllabus?.id ?? null, client);
+      const savedId = await repo.save(id, input, branch, syllabus?.id ?? null, client);
       const schedule = buildSchedule(input, course.sessions_count ?? (syllabus?.sessions.length || 24), syllabus);
-      await repo.syncSessions(savedId, schedule, teacher?.id ?? null, input, client);
+      await repo.syncSessions(savedId, schedule, input, client);
       if (current && await repo.hasSessionsOutsideDates(savedId, input, client)) {
         throw AppError.conflict('Khoảng ngày mới không bao gồm buổi đã có lịch sử hoặc đã được dời lịch.');
-      }
-      if (teacher && schedule.length && input.status !== 'completed') {
-        if (await repo.conflictsWithSession(savedId, teacher.id, client)) throw AppError.conflict('Giảng viên đã có buổi dạy trùng giờ.');
-        // Existing offerings created before session generation still reserve their teaching slot.
-        const legacy = await repo.unscheduledTeacherClasses(savedId, teacher.id, input, client);
-        for (const other of legacy) {
-          const days = weekdays(other.study_days);
-          if (schedule.some(s => s.date >= other.start_date && (!other.end_date || s.date <= other.end_date) &&
-            days.includes(new Date(s.date + 'T00:00:00Z').getUTCDay()))) throw AppError.conflict('Giảng viên đã được phân công lớp trùng lịch.');
-        }
       }
       return (await repo.offerings(access, false, savedId, client))[0];
     }, db);

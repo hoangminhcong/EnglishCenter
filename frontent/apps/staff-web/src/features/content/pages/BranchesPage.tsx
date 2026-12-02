@@ -155,8 +155,8 @@ export function BranchesPage() {
   }
 
   const handleSave = () => {
-    if (!formState.id.trim() || !formState.name.trim() || !formState.address.trim()) {
-      setFormError('Vui lòng nhập đầy đủ Mã cơ sở, Tên cơ sở và Địa chỉ.')
+    if (!formState.name.trim() || !formState.address.trim()) {
+      setFormError('Vui lòng nhập đầy đủ tên và địa chỉ cơ sở.')
       return
     }
     if (!isValidVnPhone(formState.phone.replace(/\s+/g, ''))) {
@@ -387,13 +387,6 @@ export function BranchesPage() {
           )}
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <InputField
-              id="bf-id"
-              label="Mã định danh cơ sở (ID)"
-              disabled={isEdit}
-              value={formState.id}
-              onChange={(e) => setFormState({ ...formState, id: e.target.value })}
-            />
             <SelectField
               id="bf-mode"
               label="Hình thức"

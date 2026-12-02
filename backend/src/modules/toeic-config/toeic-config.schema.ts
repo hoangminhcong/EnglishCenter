@@ -6,7 +6,7 @@ const score = z.int32().nonnegative();
 const date = z.iso.date().refine(value => !value.startsWith('0000'), 'Năm phải lớn hơn 0.');
 
 export const scaleBody = z.object({
-  versionCode: code,
+  versionCode: code.default(''),
   name: text.max(200),
   listeningMin: score, listeningMax: score,
   readingMin: score, readingMax: score,
@@ -36,7 +36,7 @@ const conversionRow = z.object({
   readingScaledScore: scaledScore,
 });
 export const conversionBody = z.object({
-  versionCode: code,
+  versionCode: code.default(''),
   title: text.max(200),
   status: z.enum(['draft', 'active', 'archived']),
   effectiveFrom: date,
@@ -57,7 +57,7 @@ export const conversionBody = z.object({
 
 export const milestoneBody = z.object({
   id: text.optional(),
-  code,
+  code: code.default(''),
   label: text.max(150),
   isActive: z.boolean(),
   description: z.string().trim(),

@@ -12,15 +12,10 @@ import {
   ShieldCheck,
   UserCog,
 } from 'lucide-react'
-import { getTodayIsoInVietnam } from '@english-center/utils'
-import { academicApi } from '@/features/academic/services/academicApi'
-import { accountingApi } from '@/features/accounting/services/accountingApi'
-import { teacherApi } from '@/features/teacher/services/teacherApi'
 import { STAFF_ROLE_LABELS, hasPermission } from '@/services/permissions/permissions.config'
 import { useStaffAuth } from '@/features/auth/hooks/useStaffAuth'
 import { cmsApi } from '@/features/content/api/cmsApi'
 import { testAuthoringApi } from '@/features/learning/api/testAuthoringApi'
-import { salesApi } from '@/features/sales/services/salesApi'
 import { ConfirmDialog } from '@/shared/feedback/ConfirmDialog'
 import { getInitials } from '@/shared/utils/staffFormatters'
 
@@ -84,7 +79,6 @@ export function StaffHeader({
     queryFn: async (): Promise<HeaderNotificationItem[]> => {
       if (!session) return []
       const items: HeaderNotificationItem[] = []
-      const todayYmd = getTodayIsoInVietnam()
 
       if (hasPermission(session, 'tests.view')) {
         const tests = await testAuthoringApi.listTests()
@@ -108,75 +102,6 @@ export function StaffHeader({
             title: `${pendingConsent} hồ sơ vinh danh chờ xác nhận Consent`,
             detail: 'Cần xác nhận đồng ý công khai trước khi xuất bản lên Website.',
             to: '/content/achievements',
-          })
-        }
-      }
-
-      if (hasPermission(session, 'sales.dashboard.view')) {
-        const dashboard = await salesApi.getDashboardData({ period: 'today', todayYmdVn: todayYmd, nowIso: new Date().toISOString() })
-        const dueFollowUps = dashboard.kpis.followUpsDueOrOverdueToday
-        if (dueFollowUps > 0) {
-          items.push({
-            id: 'ntf-sales-fup',
-            title: `${dueFollowUps} lịch liên hệ đến hạn / quá hạn`,
-            detail: 'Mở Sales Dashboard để gọi chăm sóc khách hàng đúng cam kết.',
-            to: '/sales/dashboard',
-          })
-        }
-      }
-
-      if (hasPermission(session, 'finance.transactions.view')) {
-        const accStore = await accountingApi.listTransactions()
-        const pendingBank = accStore.transactions.filter(
-          (t) => t.status === 'PendingVerification',
-        ).length
-        if (pendingBank > 0) {
-          items.push({
-            id: 'ntf-acc-pending',
-            title: `${pendingBank} giao dịch chuyển khoản chờ đối chiếu`,
-            detail: 'Kiểm tra sao kê và xác nhận tại Sổ lịch sử giao dịch.',
-            to: '/accounting/transactions',
-          })
-        }
-      }
-
-      if (hasPermission(session, 'academic.dashboard.view')) {
-        const dashboard = await academicApi.getDashboardData(todayYmd)
-        const pendingRegs = dashboard.kpis.pendingSalesRegistrationsCount
-        if (pendingRegs > 0) {
-          items.push({
-            id: 'ntf-aca-regs',
-            title: `${pendingRegs} hồ sơ đăng ký từ Sale chờ Giáo vụ duyệt`,
-            detail: 'Xét duyệt hồ sơ đăng ký khóa học để chuyển vào hàng đợi xếp lớp.',
-            to: '/academic/placement?tab=review',
-          })
-        }
-      }
-
-      if (hasPermission(session, 'student-status.view')) {
-        const requests = await academicApi.listAcademicRequests()
-        const pendingReq = requests.filter(
-          (r) => r.status === 'Pending' || r.status === 'Reviewing',
-        ).length
-        if (pendingReq > 0) {
-          items.push({
-            id: 'ntf-aca-req',
-            title: `${pendingReq} yêu cầu học vụ đang chờ xử lý`,
-            detail: 'Xem và phê duyệt yêu cầu Bảo lưu / Khôi phục / Chuyển lớp / Học lại.',
-            to: '/academic/requests',
-          })
-        }
-      }
-
-      if (hasPermission(session, 'teacher.dashboard.view')) {
-        const dashboard = await teacherApi.getDashboardData(todayYmd)
-        const ungraded = dashboard.kpis.ungradedSubmissionsCount
-        if (ungraded > 0) {
-          items.push({
-            id: 'ntf-tea-grade',
-            title: `${ungraded} bài nộp học viên đang chờ chấm`,
-            detail: 'Mở quản lý Bài tập để chấm điểm và gửi nhận xét cho học viên.',
-            to: '/teacher/assignments',
           })
         }
       }

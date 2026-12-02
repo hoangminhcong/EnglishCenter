@@ -8,14 +8,13 @@ const flex = (value: string) => /^linh hoạt$/iu.test(value);
 
 export const classBody = z.object({
   id: text.optional(),
-  classCode: text.toUpperCase().max(64),
+  classCode: text.toUpperCase().max(64).default(''),
   className: text.max(200),
   courseId: text, branchId: text,
   studyMode: z.enum(['Offline', 'Online']),
   startDate: date, endDate: date.optional(),
   studyDays: text.max(100),
   startTime: text.max(10), endTime: z.string().trim().max(10),
-  teacherId: text.optional(),
   roomLabel: z.string().trim().max(100).optional(),
   maxStudents: z.int32().positive(),
   status: z.enum(['upcoming', 'open', 'full', 'ongoing', 'completed', 'cancelled']),

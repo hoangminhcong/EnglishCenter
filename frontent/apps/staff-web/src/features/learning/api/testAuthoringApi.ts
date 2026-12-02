@@ -4,7 +4,6 @@ import type {
   PublicTestPartDto,
   TestDifficulty,
 } from '@english-center/contracts'
-import { isValidSlug } from '@english-center/utils'
 import type { VerifiedConversionRow } from '@/features/toeic-config/types/toeicConfig.types'
 import { STAFF_API_ENDPOINTS } from '@/services/api/endpoints'
 import { StaffApiClientError, staffHttpClient } from '@/services/api/httpClient'
@@ -172,7 +171,7 @@ export function getTargetPublishVersionNumber(record: ManagedToeicTestRecord): n
 
 export function validateTestBeforePublish(
   test: ManagedToeicTestRecord,
-  existingTests?: readonly ManagedToeicTestRecord[],
+  _existingTests?: readonly ManagedToeicTestRecord[],
 ): TestPublishValidationResult {
   const errors: ValidationIssue[] = []
   const warnings: ValidationIssue[] = []
@@ -186,55 +185,7 @@ export function validateTestBeforePublish(
     })
   }
 
-  const trimmedCode = test.code.trim()
-  const trimmedSlug = test.slug.trim()
-
-  if (!trimmedCode || !test.title.trim() || !trimmedSlug) {
-    errors.push({
-      id: 'err-meta',
-      severity: 'error',
-      message: 'Thiếu Mã đề thi, Tên đề thi hoặc Đường dẫn Slug.',
-    })
-  }
-
-  if (trimmedSlug && !isValidSlug(trimmedSlug.toLowerCase())) {
-    errors.push({
-      id: 'err-slug-format',
-      severity: 'error',
-      message: 'Đường dẫn Slug chỉ được chứa chữ thường a-z, số 0-9 và dấu gạch ngang (-).',
-    })
-  }
-
-  if (existingTests) {
-    if (
-      trimmedCode &&
-      existingTests.some(
-        (other) =>
-          other.id !== test.id &&
-          other.code.trim().toUpperCase() === trimmedCode.toUpperCase(),
-      )
-    ) {
-      errors.push({
-        id: 'err-dup-code',
-        severity: 'error',
-        message: `Mã đề thi "${trimmedCode.toUpperCase()}" đã tồn tại trong ngân hàng đề.`,
-      })
-    }
-    if (
-      trimmedSlug &&
-      existingTests.some(
-        (other) =>
-          other.id !== test.id &&
-          other.slug.trim().toLowerCase() === trimmedSlug.toLowerCase(),
-      )
-    ) {
-      errors.push({
-        id: 'err-dup-slug',
-        severity: 'error',
-        message: `Đường dẫn Slug "${trimmedSlug.toLowerCase()}" đã tồn tại trong ngân hàng đề.`,
-      })
-    }
-  }
+  if (!test.title.trim()) errors.push({ id: 'err-title', severity: 'error', message: 'Vui lòng nhập tên đề thi.' })
 
   if (isBrokenMediaUrl(test.thumbnail)) {
     errors.push({
@@ -614,22 +565,12 @@ export const testAuthoringApi = {
     collectionGroup: string
     difficulty: TestDifficulty
   }): Promise<ManagedToeicTestRecord> {
-    const normalizedCode = input.code.trim().toUpperCase()
-    const normalizedSlug = input.slug.trim().toLowerCase()
-    if (!normalizedCode || !normalizedSlug || !input.title.trim()) {
-      throw new StaffApiClientError('Vui lòng nhập đầy đủ Mã đề thi, Tên đề thi và Slug.', 400)
-    }
-    if (!isValidSlug(normalizedSlug)) {
-      throw new StaffApiClientError(
-        'Đường dẫn Slug chỉ được chứa chữ thường a-z, số 0-9 và dấu gạch ngang (-).',
-        400,
-      )
-    }
+    if (!input.title.trim()) throw new StaffApiClientError('Vui lòng nhập tên đề thi.', 400)
 
     return staffHttpClient.post<ManagedToeicTestRecord>(STAFF_API_ENDPOINTS.learning.tests, {
       ...input,
-      code: normalizedCode,
-      slug: normalizedSlug,
+      code: undefined,
+      slug: undefined,
     })
   },
 
@@ -648,17 +589,7 @@ export const testAuthoringApi = {
   async saveTestAuthoring(
     updatedDraft: ManagedToeicTestRecord,
   ): Promise<{ saved: ManagedToeicTestRecord; forkedNewVersion: boolean }> {
-    const normalizedCode = updatedDraft.code.trim().toUpperCase()
-    const normalizedSlug = updatedDraft.slug.trim().toLowerCase()
-    if (!normalizedCode || !normalizedSlug || !updatedDraft.title.trim()) {
-      throw new StaffApiClientError('Mã đề thi, Tên đề thi và Slug không được để trống.', 400)
-    }
-    if (!isValidSlug(normalizedSlug)) {
-      throw new StaffApiClientError(
-        'Đường dẫn Slug chỉ được chứa chữ thường a-z, số 0-9 và dấu gạch ngang (-).',
-        400,
-      )
-    }
+    if (!updatedDraft.title.trim()) throw new StaffApiClientError('Vui lòng nhập tên đề thi.', 400)
 
     const brokenMedia = collectBrokenMediaErrors(updatedDraft)
     if (brokenMedia.length > 0) {
@@ -671,8 +602,8 @@ export const testAuthoringApi = {
         ...updatedDraft,
         workingDraft: undefined,
         versionHistory: [],
-        code: normalizedCode,
-        slug: normalizedSlug,
+        code: undefined,
+        slug: undefined,
       },
     )
   },

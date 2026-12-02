@@ -200,6 +200,7 @@ export function ToeicConfigPage() {
     mutationFn: (id: string) => toeicConfigApi.activateConversionTable(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['staff', 'toeic-conversions'] })
+      void queryClient.invalidateQueries({ queryKey: ['staff', 'toeic-lookup'] })
       setActivateConvTarget(null)
       notify({
         tone: 'success',
@@ -685,11 +686,6 @@ export function ToeicConfigPage() {
             </div>
           )}
           <InputField
-            label="Mã phiên bản"
-            value={scaleForm.versionCode}
-            onChange={(e) => setScaleForm({ ...scaleForm, versionCode: e.target.value })}
-          />
-          <InputField
             label="Tên mô tả phiên bản"
             value={scaleForm.name}
             onChange={(e) => setScaleForm({ ...scaleForm, name: e.target.value })}
@@ -742,11 +738,6 @@ export function ToeicConfigPage() {
           )}
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <InputField
-              label="Mã bảng quy đổi"
-              value={convForm.versionCode}
-              onChange={(e) => setConvForm({ ...convForm, versionCode: e.target.value })}
-            />
             <InputField
               label="Tiêu đề bảng quy đổi"
               value={convForm.title}
@@ -1014,11 +1005,6 @@ export function ToeicConfigPage() {
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <InputField
-              label="Mã mốc (VD: M-700)"
-              value={msForm.code}
-              onChange={(e) => setMsForm({ ...msForm, code: e.target.value })}
-            />
             <InputField
               label="Nhãn hiển thị"
               value={msForm.label}

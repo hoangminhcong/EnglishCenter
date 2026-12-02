@@ -14,16 +14,19 @@ async function read(id: string, owner: ExamOwner, db: DbClient) {
   if (!data) throw AppError.notFound('Không tìm thấy lượt thi.');
   return data;
 }
-async function lockCurrent(id: string, owner: ExamOwner, db: DbClient) {
-  if (!await repo.lockAttempt(id, owner, db)) throw AppError.notFound('Không tìm thấy lượt thi.');
+async function lockCurrent(id: string, owner: ExamOwner, db: DbClient, includeParts = false) {
+  const locked = await repo.lockAttempt(id, owner, includeParts, db);
+  if (!locked) throw AppError.notFound('Không tìm thấy lượt thi.');
+  // Đọc đáp án sau khi đã lấy khóa để thấy cả thao tác vừa commit từ tab khác.
   const row = await read(id, owner, db);
   const { attempt } = row;
+  const parts = includeParts && row.status === 'IN_PROGRESS' ? catalog.parseTestParts(locked.parts) : null;
   if (row.status === 'IN_PROGRESS' && !attempt.timerPausedAt && Date.parse(attempt.deadlineAt) <= row.checkedAt.getTime()) {
-    const test = await catalog.byVersion(attempt.testId, owner, db);
-    await gradeLocked(attempt, test, 'EXPIRED', new Date(attempt.deadlineAt), db);
-    return read(id, owner, db);
+    const examParts = parts ?? (await catalog.byVersion(attempt.testId, owner, db)).parts;
+    await gradeLocked(attempt, examParts, 'EXPIRED', new Date(attempt.deadlineAt), db);
+    return { ...await read(id, owner, db), parts: null };
   }
-  return row;
+  return { ...row, parts };
 }
 export async function start(input: Start, requestedOwner: ExamOwner, db: DbClient = pool) {
   return inTransaction(async client => {
@@ -69,22 +72,20 @@ export function current(id: string, owner: ExamOwner, db: DbClient = pool) {
 }
 export async function progress(id: string, owner: ExamOwner, input: ExamProgress, db: DbClient = pool) {
   return inTransaction(async client => {
-    const { attempt, checkedAt } = await lockCurrent(id, owner, client);
+    const { attempt, checkedAt, parts } = await lockCurrent(id, owner, client, true);
     if (attempt.status !== 'in_progress') return attempt;
-    const test = await catalog.byVersion(attempt.testId, owner, client);
-    const next = advance(attempt, test, input, checkedAt);
+    const next = advance(attempt, parts!, input, checkedAt);
     await repo.save(attempt, next, client);
     return next;
   }, db);
 }
 export async function submit(id: string, owner: ExamOwner, reason: 'submitted' | 'expired', db: DbClient = pool) {
   return inTransaction(async client => {
-    const { attempt, result, checkedAt } = await lockCurrent(id, owner, client);
+    const { attempt, result, checkedAt, parts } = await lockCurrent(id, owner, client, true);
     if (result) return result;
     if (attempt.status !== 'in_progress') throw AppError.conflict('Lượt thi đã bị hủy.');
     if (reason === 'expired') throw AppError.conflict('Lượt thi vẫn còn thời gian.');
-    const test = await catalog.byVersion(attempt.testId, owner, client);
-    await gradeLocked(attempt, test, 'SUBMITTED', checkedAt, client);
+    await gradeLocked(attempt, parts!, 'SUBMITTED', checkedAt, client);
     return (await read(id, owner, client)).result!;
   }, db);
 }

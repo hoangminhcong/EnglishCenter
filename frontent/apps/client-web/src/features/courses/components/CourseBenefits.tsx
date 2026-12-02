@@ -8,7 +8,7 @@ interface CourseBenefitsProps {
 }
 
 export default function CourseBenefits({ courseName, benefits }: CourseBenefitsProps) {
-  if (!benefits || benefits.items.length === 0) return null
+  if (!benefits || (!benefits.items.length && !benefits.image)) return null
 
   const hasImage = Boolean(benefits.image)
 
@@ -38,7 +38,7 @@ export default function CourseBenefits({ courseName, benefits }: CourseBenefitsP
           <div className={hasImage ? 'order-1 lg:order-2 lg:col-span-7' : 'mx-auto max-w-4xl'}>
             <div className="mb-8 text-center lg:text-left">
               <CourseSectionTitle variant="on-blue">
-                {benefits.heading || 'LỢI ÍCH CỦA HỌC VIÊN'}
+                LỢI ÍCH CỦA HỌC VIÊN
               </CourseSectionTitle>
             </div>
 
@@ -47,7 +47,7 @@ export default function CourseBenefits({ courseName, benefits }: CourseBenefitsP
                 <li key={item.id} className="flex items-start gap-3.5">
                   <span className="mt-2.5 h-2 w-2 shrink-0 rounded-full bg-white" />
                   <div>
-                    <strong className="font-extrabold text-white">{item.title}:</strong>{' '}
+                    <strong className="font-extrabold text-white">{item.title}{item.description && ':'}</strong>{' '}
                     <span>{item.description}</span>
                   </div>
                 </li>

@@ -98,6 +98,7 @@ export default function AnswerOption({
     <button
       type="button"
       disabled={disabled}
+      aria-pressed={isSelected}
       onClick={() => onSelect(option.id)}
       className={`flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition ${containerClass} ${
         disabled ? 'cursor-default' : 'cursor-pointer'

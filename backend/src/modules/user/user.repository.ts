@@ -1,5 +1,5 @@
 import { pool, type DbClient } from '../../config/db.js';
-import type { AccountStatus, AccountType, RoleCode } from '../../shared/constants/roles.js';
+import type { AccountStatus, AccountType } from '../../shared/constants/roles.js';
 import type { CreateStudentInput, UserIdentityRecord } from './user.schema.js';
 import type { StaffAccount, StaffEmployee, StaffGrant } from './user.schema.ts';
 
@@ -15,7 +15,6 @@ type RawIdentityRow = {
   display_name: string;
   phone: string;
   avatar_url: string | null;
-  role_code: RoleCode | null;
   student_profile_id: string | null;
   student_code: string | null;
   created_at: Date;
@@ -36,7 +35,6 @@ const BASE_IDENTITY_SELECT = `
     COALESCE(sp.full_name, ep.full_name, ua.username) AS display_name,
     COALESCE(sp.phone, ep.phone, '') AS phone,
     sp.avatar_url,
-    r.code AS role_code,
     sp.id AS student_profile_id,
     sp.student_code,
     ua.created_at,
@@ -46,19 +44,10 @@ const BASE_IDENTITY_SELECT = `
     ON sp.user_id = ua.id AND sp.deleted_at IS NULL
   LEFT JOIN employee_profiles ep
     ON ep.user_id = ua.id AND ep.deleted_at IS NULL
-  LEFT JOIN LATERAL (
-    SELECT r_inner.code
-    FROM user_role_assignments ura
-    JOIN roles r_inner ON r_inner.id = ura.role_id
-    WHERE ura.user_id = ua.id AND ura.is_active = true
-    ORDER BY ura.created_at ASC
-    LIMIT 1
-  ) r ON true
 `;
 
 /** Ánh xạ dòng kết quả PostgreSQL (snake_case, Date) sang UserIdentityRecord (camelCase, ISO string). */
 function mapIdentityRow(row: RawIdentityRow): UserIdentityRecord {
-  const defaultRole: RoleCode = row.account_type === 'STUDENT' ? 'STUDENT' : 'SALES';
   return {
     id: row.id,
     username: row.username,
@@ -71,7 +60,6 @@ function mapIdentityRow(row: RawIdentityRow): UserIdentityRecord {
     displayName: row.display_name,
     phone: row.phone,
     avatarUrl: row.avatar_url,
-    role: row.role_code ?? defaultRole,
     studentProfileId: row.student_profile_id,
     studentCode: row.student_code,
     createdAt: row.created_at.toISOString(),
@@ -271,8 +259,7 @@ export async function getStaffProfile(userId: string, db: DbClient = pool) {
         'id', e.id, 'userId', u.id, 'employeeCode', e.employee_code, 'fullName', e.full_name,
         'phone', e.phone, 'email', e.email, 'profileType', e.profile_type, 'branchId', b.id,
         'branchName', b.name, 'departmentId', d.id, 'departmentName', d.name, 'jobTitle', e.job_title,
-        'status', e.status, 'verifiedToeicScore', e.verified_toeic_score,
-        'specializations', e.specializations)) AS employee
+        'status', e.status)) AS employee
      FROM user_accounts u JOIN employee_profiles e ON u.id = e.user_id
      JOIN branches b ON b.id = e.branch_id JOIN departments d ON d.id = e.department_id
      WHERE u.id = $1 AND u.account_type = 'STAFF' AND u.is_active AND u.deleted_at IS NULL

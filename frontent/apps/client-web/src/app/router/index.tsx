@@ -1,7 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { LegacyStudentHistoryDetailRedirect } from '@/app/router/LegacyStudentHistoryDetailRedirect'
 import PublicLayout from '@/layouts/PublicLayout'
-import StudentLayout from '@/layouts/StudentLayout'
 import RouteErrorPage from '@/pages/RouteErrorPage'
 
 import HomePage from '@/pages/HomePage'
@@ -43,15 +42,6 @@ import { AuthPage } from '@/features/auth/pages/AuthPage'
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/features/auth/pages/ResetPasswordPage'
 import { ChangePasswordPage } from '@/features/auth/pages/ChangePasswordPage'
-import {
-  StudentAssignmentsPage,
-  StudentDashboardPage,
-  StudentExamResultsPage,
-  StudentLearningPlanPage,
-  StudentProfilePage,
-  StudentSchedulePage,
-  StudentTuitionPage,
-} from '@/features/student-portal'
 
 export const router = createBrowserRouter([
   // Các trang làm bài & thiết lập đề thi độc lập toàn màn hình (không chứa Header và Footer của website)
@@ -69,26 +59,6 @@ export const router = createBrowserRouter([
     path: '/study-zone/practice/:exerciseId',
     element: <StudyExercisePage />,
     errorElement: <RouteErrorPage />,
-  },
-  // Khu vực CỔNG HỌC VIÊN (English Center Student Portal – Khóa học của tôi)
-  {
-    element: <StudentLayout />,
-    errorElement: <RouteErrorPage />,
-    children: [
-      { path: '/student', element: <Navigate to="/student/dashboard" replace /> },
-      { path: '/student/my-courses', element: <Navigate to="/student/dashboard" replace /> },
-      {
-        path: '/student/my-courses/:enrollmentId',
-        element: <Navigate to="/student/dashboard" replace />,
-      },
-      { path: '/student/dashboard', element: <StudentDashboardPage /> },
-      { path: '/student/learning-plan', element: <StudentLearningPlanPage /> },
-      { path: '/student/assignments', element: <StudentAssignmentsPage /> },
-      { path: '/student/exam-results', element: <StudentExamResultsPage /> },
-      { path: '/student/schedule', element: <StudentSchedulePage /> },
-      { path: '/student/tuition', element: <StudentTuitionPage /> },
-      { path: '/student/profile', element: <StudentProfilePage /> },
-    ],
   },
   {
     element: <PublicLayout />,
@@ -149,14 +119,6 @@ export const router = createBrowserRouter([
       { path: '/staff/*', element: <StaffPortalRedirectPage /> },
       { path: '/admin', element: <StaffPortalRedirectPage /> },
       { path: '/admin/*', element: <StaffPortalRedirectPage /> },
-      { path: '/sales', element: <StaffPortalRedirectPage /> },
-      { path: '/sales/*', element: <StaffPortalRedirectPage /> },
-      { path: '/accounting', element: <StaffPortalRedirectPage /> },
-      { path: '/accounting/*', element: <StaffPortalRedirectPage /> },
-      { path: '/academic', element: <StaffPortalRedirectPage /> },
-      { path: '/academic/*', element: <StaffPortalRedirectPage /> },
-      { path: '/teacher', element: <StaffPortalRedirectPage /> },
-      { path: '/teacher/*', element: <StaffPortalRedirectPage /> },
 
       { path: '*', element: <NotFoundPage /> },
     ],

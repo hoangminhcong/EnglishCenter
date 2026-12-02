@@ -1,16 +1,16 @@
 import { pool, type DbClient } from '../../config/db.ts';
-import { academicParams } from '../../shared/types/academic-access.ts';
-import { scopedRecords, type SalesAccess, type SalesOwner } from '../../shared/types/sales-access.ts';
+import { contentParams } from '../../shared/types/content-access.ts';
+import { scopedRecords, type ContentAccess, type ContentOwner } from '../../shared/types/content-access.ts';
 import type { Topic, CategoryMeta } from './study-zone.schema.ts';
 
-type TopicRow = SalesOwner & { id: string; data: Topic & { id: string } };
+type TopicRow = ContentOwner & { id: string; data: Topic & { id: string } };
 
-export async function categories(access: SalesAccess, db: DbClient = pool) {
+export async function categories(access: ContentAccess, db: DbClient = pool) {
   const { rows } = await db.query(`SELECT c.slug,'/study-zone/'||c.slug AS "clientRoute",c.title AS name,c.description,
     c.display_order AS "displayOrder",c.status='ACTIVE' AS "isActive", count(DISTINCT t.id)::int AS "topicsCount",
     count(e.id)::int AS "exercisesCount" FROM study_zone_categories c
     LEFT JOIN (SELECT id,category_id FROM study_topic_records WHERE ${scopedRecords}) t ON t.category_id=c.id
-    LEFT JOIN study_zone_exercises e ON e.topic_id=t.id AND e.is_active GROUP BY c.id ORDER BY c.display_order,c.slug`, academicParams(access));
+    LEFT JOIN study_zone_exercises e ON e.topic_id=t.id AND e.is_active GROUP BY c.id ORDER BY c.display_order,c.slug`, contentParams(access));
   return rows;
 }
 export async function updateCategory(slug: string, input: CategoryMeta, db: DbClient = pool) {
@@ -18,9 +18,9 @@ export async function updateCategory(slug: string, input: CategoryMeta, db: DbCl
     [slug, input.name, input.description, input.isActive ? 'ACTIVE' : 'INACTIVE']);
   return result.rowCount === 1;
 }
-export async function topics(access: SalesAccess, db: DbClient = pool) {
+export async function topics(access: ContentAccess, db: DbClient = pool) {
   const { rows } = await db.query<TopicRow>(`SELECT data FROM study_topic_records WHERE ${scopedRecords}
-    ORDER BY category,order_number,title,id`, academicParams(access));
+    ORDER BY category,order_number,title,id`, contentParams(access));
   return rows.map(r => r.data);
 }
 export async function publicTopics(category?: string, db: DbClient = pool) {
@@ -41,7 +41,7 @@ export async function topic(id: string, lock: 'edit' | 'reference', db: DbClient
   return (await db.query<TopicRow>('SELECT id,owner_id,department_id,branch_id,data FROM study_topic_records WHERE id::text=$1', [id])).rows[0];
 }
 export async function author(userId: string, db: DbClient = pool) {
-  return (await db.query<SalesOwner>(`SELECT user_id AS owner_id,department_id,branch_id FROM employee_profiles
+  return (await db.query<ContentOwner>(`SELECT user_id AS owner_id,department_id,branch_id FROM employee_profiles
     WHERE user_id=$1 AND is_active AND deleted_at IS NULL`, [userId])).rows[0];
 }
 export async function hasPublishedExerciseWithoutAudio(topicId: string, db: DbClient = pool) {

@@ -1,9 +1,8 @@
 import type { PermissionCode } from '@/types/rbac.types'
 
 export type StaffNavIconName =
-  | 'dashboard'
   | 'accounts'
-  | 'roles'
+  | 'dashboard'
   | 'courses'
   | 'tuition'
   | 'training'
@@ -19,37 +18,9 @@ export type StaffNavIconName =
   | 'tests'
   | 'toeic_config'
   | 'reports'
-  | 'sales_dashboard'
-  | 'sales_courses'
-  | 'sales_new_reg'
-  | 'sales_registrations'
-  | 'acc_dashboard'
-  | 'acc_payments'
-  | 'acc_receivables'
-  | 'acc_transactions'
-  | 'acc_receipts'
-  | 'acc_reports'
-  | 'aca_dashboard'
-  | 'aca_students'
-  | 'aca_classes'
-  | 'aca_placement'
-  | 'aca_requests'
-  | 'aca_course_content'
-  | 'tea_dashboard'
-  | 'tea_classes'
-  | 'tea_plans'
-  | 'tea_attendance'
-  | 'tea_assignments'
-  | 'tea_gradebook'
-  | 'tea_progress'
-  | 'tea_schedule'
 
 export type StaffNavGroup =
   | 'Quản trị hệ thống (Admin)'
-  | 'Tuyển sinh (Sales CRM)'
-  | 'Kế toán & Học phí'
-  | 'Giáo vụ & Học viên'
-  | 'Giảng viên'
 
 export interface MenuDefinition {
   key: string
@@ -65,10 +36,6 @@ export interface MenuDefinition {
 
 export const STAFF_NAV_GROUPS_ORDER: readonly StaffNavGroup[] = [
   'Quản trị hệ thống (Admin)',
-  'Tuyển sinh (Sales CRM)',
-  'Kế toán & Học phí',
-  'Giáo vụ & Học viên',
-  'Giảng viên',
 ]
 
 export const STAFF_NAVIGATION_ITEMS: readonly MenuDefinition[] = [
@@ -79,14 +46,6 @@ export const STAFF_NAVIGATION_ITEMS: readonly MenuDefinition[] = [
     group: 'Quản trị hệ thống (Admin)',
     icon: 'dashboard',
     requiredPermissions: ['dashboard.view'],
-  },
-  {
-    key: 'accounts',
-    label: 'Quản lý tài khoản',
-    path: '/accounts',
-    group: 'Quản trị hệ thống (Admin)',
-    icon: 'accounts',
-    requiredPermissions: ['accounts.view'],
   },
   {
     key: 'courses',
@@ -221,204 +180,11 @@ export const STAFF_NAVIGATION_ITEMS: readonly MenuDefinition[] = [
     requiredPermissions: ['reports.view'],
   },
 
-  {
-    key: 'sales-dashboard',
-    label: 'Sales Dashboard & Khách hàng',
-    path: '/sales/dashboard',
-    group: 'Tuyển sinh (Sales CRM)',
-    icon: 'sales_dashboard',
-    requiredPermissions: ['sales.dashboard.view'],
-  },
-  {
-    key: 'sales-courses',
-    label: 'Khóa học & Lớp đang mở',
-    path: '/sales/courses',
-    group: 'Tuyển sinh (Sales CRM)',
-    icon: 'sales_courses',
-    requiredPermissions: ['sales.courses.view'],
-  },
-  {
-    key: 'sales-registrations-new',
-    label: 'Đăng ký khóa học',
-    path: '/sales/registrations/new',
-    end: true,
-    group: 'Tuyển sinh (Sales CRM)',
-    icon: 'sales_new_reg',
-    requiredPermissions: ['sales.registrations.create'],
-  },
-  {
-    key: 'sales-registrations',
-    label: 'Danh sách đăng ký',
-    path: '/sales/registrations',
-    end: true,
-    group: 'Tuyển sinh (Sales CRM)',
-    icon: 'sales_registrations',
-    requiredPermissions: ['sales.registrations.view'],
-  },
-
-  {
-    key: 'acc-dashboard',
-    label: 'Accounting Dashboard',
-    path: '/accounting/dashboard',
-    group: 'Kế toán & Học phí',
-    icon: 'acc_dashboard',
-    requiredPermissions: ['finance.dashboard.view'],
-  },
-  {
-    key: 'acc-receivables',
-    label: 'Khoản phải thu & Công nợ',
-    path: '/accounting/receivables',
-    group: 'Kế toán & Học phí',
-    icon: 'acc_receivables',
-    requiredPermissions: ['finance.receivables.view'],
-  },
-  {
-    key: 'acc-payments',
-    label: 'Thanh toán học phí',
-    path: '/accounting/payments',
-    group: 'Kế toán & Học phí',
-    icon: 'acc_payments',
-    requiredPermissions: ['finance.payments.view'],
-  },
-  {
-    key: 'acc-transactions',
-    label: 'Lịch sử giao dịch & Hoàn tiền',
-    path: '/accounting/transactions',
-    group: 'Kế toán & Học phí',
-    icon: 'acc_transactions',
-    requiredPermissions: ['finance.transactions.view'],
-  },
-  {
-    key: 'acc-receipts',
-    label: 'Phiếu thu',
-    path: '/accounting/receipts',
-    group: 'Kế toán & Học phí',
-    icon: 'acc_receipts',
-    requiredPermissions: ['finance.receipts.view'],
-  },
-  {
-    key: 'acc-reports',
-    label: 'Báo cáo tài chính',
-    path: '/accounting/reports',
-    group: 'Kế toán & Học phí',
-    icon: 'acc_reports',
-    requiredPermissions: ['finance.reports.view'],
-  },
-
-  {
-    key: 'aca-dashboard',
-    label: 'Academic Dashboard',
-    path: '/academic/dashboard',
-    group: 'Giáo vụ & Học viên',
-    icon: 'aca_dashboard',
-    requiredPermissions: ['academic.dashboard.view'],
-  },
-  {
-    key: 'aca-students',
-    label: 'Quản lý học viên',
-    path: '/academic/students',
-    group: 'Giáo vụ & Học viên',
-    icon: 'aca_students',
-    requiredPermissions: ['students.view'],
-  },
-  {
-    key: 'aca-classes',
-    label: 'Quản lý lớp học',
-    path: '/academic/classes',
-    group: 'Giáo vụ & Học viên',
-    icon: 'aca_classes',
-    requiredPermissions: ['classes.view'],
-  },
-  {
-    key: 'aca-placement',
-    label: 'Xếp lớp theo tháng',
-    path: '/academic/placement',
-    group: 'Giáo vụ & Học viên',
-    icon: 'aca_placement',
-    requiredPermissions: ['class-placement.view'],
-  },
-  {
-    key: 'aca-requests',
-    label: 'Bảo lưu / Chuyển lớp / Học lại',
-    path: '/academic/requests',
-    group: 'Giáo vụ & Học viên',
-    icon: 'aca_requests',
-    requiredPermissions: ['student-status.view'],
-  },
-  {
-    key: 'aca-course-content',
-    label: 'Quản lý nội dung đào tạo',
-    path: '/academic/course-content',
-    group: 'Giáo vụ & Học viên',
-    icon: 'aca_course_content',
-    requiredPermissions: ['course-content.view'],
-  },
-
-  {
-    key: 'tea-dashboard',
-    label: 'Teacher Dashboard',
-    path: '/teacher/dashboard',
-    group: 'Giảng viên',
-    icon: 'tea_dashboard',
-    requiredPermissions: ['teacher.dashboard.view'],
-  },
-  {
-    key: 'tea-classes',
-    label: 'Lớp của tôi',
-    path: '/teacher/classes',
-    group: 'Giảng viên',
-    icon: 'tea_classes',
-    requiredPermissions: ['teacher.classes.view'],
-  },
-  {
-    key: 'tea-plans',
-    label: 'Kế hoạch giảng dạy',
-    path: '/teacher/teaching-plans',
-    group: 'Giảng viên',
-    icon: 'tea_plans',
-    requiredPermissions: ['teaching-plan.view'],
-  },
-  {
-    key: 'tea-attendance',
-    label: 'Điểm danh',
-    path: '/teacher/attendance',
-    group: 'Giảng viên',
-    icon: 'tea_attendance',
-    requiredPermissions: ['attendance.view'],
-  },
-  {
-    key: 'tea-assignments',
-    label: 'Bài tập',
-    path: '/teacher/assignments',
-    group: 'Giảng viên',
-    icon: 'tea_assignments',
-    requiredPermissions: ['assignments.view'],
-  },
-  {
-    key: 'tea-gradebook',
-    label: 'Bảng điểm',
-    path: '/teacher/gradebook',
-    group: 'Giảng viên',
-    icon: 'tea_gradebook',
-    requiredPermissions: ['grades.view'],
-  },
-  {
-    key: 'tea-progress',
-    label: 'Tiến độ học tập',
-    path: '/teacher/progress',
-    group: 'Giảng viên',
-    icon: 'tea_progress',
-    requiredPermissions: ['teacher.classes.view'],
-  },
-  {
-    key: 'tea-schedule',
-    label: 'Lịch giảng dạy',
-    path: '/teacher/schedule',
-    group: 'Giảng viên',
-    icon: 'tea_schedule',
-    requiredPermissions: ['teacher.schedule.view'],
-  },
+  { key: 'schedules', label: 'Tạo lịch khai giảng', path: '/training/schedules', group: 'Quản trị hệ thống (Admin)', icon: 'training', requiredPermissions: ['training.view'] },
+  { key: 'accounts', label: 'Quản lý tài khoản', path: '/accounts', group: 'Quản trị hệ thống (Admin)', icon: 'accounts', requiredPermissions: ['student_accounts.view'] },
+  { key: 'consultations', label: 'Đăng ký tư vấn', path: '/consultations', group: 'Quản trị hệ thống (Admin)', icon: 'news', requiredPermissions: ['consultations.view'] },
 ]
+
 
 function flattenNavItems(items: readonly MenuDefinition[]): MenuDefinition[] {
   const flat: MenuDefinition[] = []
@@ -444,74 +210,10 @@ export function resolveBreadcrumbMeta(pathname: string): {
     }
   }
 
-  if (pathname === '/roles' || pathname === '/accounts/roles') {
-    return {
-      group: 'Quản trị hệ thống (Admin)',
-      label: 'Vai trò cố định',
-      parent: { label: 'Quản lý tài khoản', path: '/accounts' },
-    }
-  }
-
   const allLeafItems = flattenNavItems(STAFF_NAVIGATION_ITEMS)
   const exact = allLeafItems.find((item) => item.path === pathname)
   if (exact) {
     return { group: exact.group, label: exact.label }
-  }
-
-  if (pathname.startsWith('/accounting/receivables/')) {
-    return {
-      group: 'Kế toán & Học phí',
-      label: 'Chi tiết khoản phải thu & công nợ',
-      parent: { label: 'Khoản phải thu & Công nợ', path: '/accounting/receivables' },
-    }
-  }
-
-  if (pathname.startsWith('/academic/students/')) {
-    return {
-      group: 'Giáo vụ & Học viên',
-      label: 'Hồ sơ chi tiết học viên',
-      parent: { label: 'Quản lý học viên', path: '/academic/students' },
-    }
-  }
-
-  if (pathname.startsWith('/academic/classes/')) {
-    return {
-      group: 'Giáo vụ & Học viên',
-      label: 'Chi tiết điều phối lớp học',
-      parent: { label: 'Quản lý lớp học', path: '/academic/classes' },
-    }
-  }
-
-  if (pathname.startsWith('/teacher/classes/')) {
-    return {
-      group: 'Giảng viên',
-      label: 'Chi tiết lớp giảng dạy',
-      parent: { label: 'Lớp của tôi', path: '/teacher/classes' },
-    }
-  }
-
-  if (pathname.startsWith('/sales/leads/')) {
-    return {
-      group: 'Tuyển sinh (Sales CRM)',
-      label: 'Hồ sơ khách hàng tiềm năng',
-      parent: { label: 'Sales Dashboard & Khách hàng', path: '/sales/dashboard' },
-    }
-  }
-
-  if (pathname.startsWith('/sales/courses/')) {
-    return {
-      group: 'Tuyển sinh (Sales CRM)',
-      label: 'Chi tiết khóa học tư vấn',
-      parent: { label: 'Khóa học & Lớp đang mở', path: '/sales/courses' },
-    }
-  }
-
-  if (pathname.startsWith('/sales/registrations/') && pathname !== '/sales/registrations/new') {
-    return {
-      group: 'Tuyển sinh (Sales CRM)',
-      label: 'Chi tiết hồ sơ đăng ký',
-      parent: { label: 'Danh sách đăng ký', path: '/sales/registrations' },
-    }
   }
 
   if (pathname.startsWith('/learning/tests/')) {

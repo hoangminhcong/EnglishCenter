@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import type { Server } from 'node:http';
@@ -63,7 +64,7 @@ test('course publication, effective pricing and shared lookups use the same cata
   const hash = await hashPassword(password);
   await inTransaction(async db => {
     await db.query(`INSERT INTO roles (code,name,portal_type)
-      SELECT value,value,'STAFF' FROM unnest(ARRAY['ADMIN','SALES','ACADEMIC','ACCOUNTANT','TEACHER']) value
+      SELECT value,value,'STAFF' FROM unnest(ARRAY['ADMIN']) value
       ON CONFLICT (code) DO NOTHING`);
     await seedRolePermissions(db);
     await db.query(`INSERT INTO branches (id,code,name,short_label,address,district,city,phone)
@@ -162,9 +163,87 @@ test('course publication, effective pricing and shared lookups use the same cata
       assert.equal(future.status,201);
       assert.ok(!refIds((await api(policies+'/lookup')).data).includes(future.data.id));
     });
-    await t.test('Sales, Academic and Accounting get shared projections with their own permissions', async () => {
+    await t.test('database assigns distinct course codes and preserves the public URL on rename', async () => {
+      const payload = { ...course, name:'Khởi động TOEIC', status:'active', code:undefined, slug:undefined, duration:undefined };
+      const [first, second] = await Promise.all([api(courses,'POST',payload), api(courses,'POST',payload)]);
+      for (const result of [first, second]) {
+        assert.equal(result.status,201,JSON.stringify(result.error));
+        assert.equal(result.data.duration,'24 buổi');
+        assert.match(result.data.code,/^KH-\d+$/);
+        assert.equal(result.data.slug,'khoi-dong-toeic-'+result.data.code.toLowerCase());
+      }
+      assert.notEqual(first.data.code,second.data.code);
+      const edit = await api(courses+'/'+first.data.id,'PUT',{...payload,name:'TOEIC căn bản',sessionsCount:32});
+      assert.equal(edit.status,200);
+      assert.equal(edit.data.code,first.data.code);
+      assert.equal(edit.data.slug,first.data.slug);
+      assert.equal((await request(publicCourses+'/'+first.data.slug)).data.duration,'32 buổi');
+      assert.equal((await request(publicCourses+'/'+first.data.slug)).data.name,'TOEIC căn bản');
+    });
+    await t.test('course content and replacement thumbnails survive separate edits and public reads', async () => {
+      const contentPath = detail + '/content';
+      const existing = (await api(contentPath)).data;
+      const draft = { ...existing, bannerImage: '/banner.jpg',
+        introduction: { heading: 'Giới thiệu', paragraphs: ['Kỹ năng nghe', '  '] },
+        benefits: { items: [{id:'b1',title:'Nghe',description:'Luyện phản xạ'}] },
+        expectedOutcomes: { items: ['Hiểu hội thoại'] },
+        teachingMethod: { paragraphs: [], highlights: ['Thực hành'] },
+        curriculum: [{id:'c1',title:'Khởi động',topics:['Từ vựng']}],
+        gallery: [{src:'/class.jpg'}], testimonials: [{id:'s1',studentName:'An',score:'700',comment:'Dễ hiểu'}],
+        faqs: [{id:'f1',question:'Học khi nào?',answer:'Buổi tối'}] };
+      assert.equal((await request(contentPath)).status,401);
+      assert.equal((await api(contentPath,'PUT',{...draft,gallery:[{src:'blob:old'}]})).status,422);
+      const saved = await api(contentPath,'PUT',draft);
+      assert.equal(saved.status,200);
+      assert.deepEqual(saved.data.introduction.paragraphs,['Kỹ năng nghe']);
+      assert.equal((await api(contentPath,'PUT',draft)).status,409);
+      assert.deepEqual((await api(contentPath)).data,saved.data);
+      await pool.query('UPDATE course_catalogs SET thumbnail_url=$2 WHERE id=$1',[courseId,'blob:expired']);
+      assert.equal((await request(page)).data.thumbnail,'');
+      const thumbnail = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+      assert.equal((await api(detail,'PUT',{...course,status:'active',thumbnail:'blob:temporary'})).status,422);
+      assert.equal((await api(detail,'PUT',{...course,status:'active',thumbnail})).data.thumbnail,thumbnail);
+      const publicItem = (await request(page)).data;
+      assert.equal(publicItem.thumbnail,thumbnail);
+      assert.equal(publicItem.image,thumbnail);
+      const {revision, ...sections} = saved.data;
+      assert.ok(revision);
+      for (const [key, value] of Object.entries(sections)) assert.deepEqual(publicItem[key],value);
+      const current = (await api(contentPath)).data;
+      assert.equal((await api(contentPath,'PUT',{...current,faqs:[]})).status,200);
+      assert.equal((await request(page)).data.thumbnail,thumbnail);
+      assert.deepEqual((await request(page)).data.faqs,[]);
+    });
+    await t.test('Foundation repair restores its three sections once and preserves other course content', async () => {
+      const sql = await readFile(new URL('../../src/db/migrations/008_restore_foundation_course_details.sql', import.meta.url), 'utf8');
+      await inTransaction(async db => {
+        await db.query(`CREATE TEMP TABLE course_catalogs ON COMMIT DROP AS
+          SELECT code, slug, name, deleted_at, introduction, benefits, expected_outcomes
+          FROM course_catalogs WITH NO DATA`);
+        await db.query(`INSERT INTO course_catalogs (code,slug,name) VALUES
+          ('KH-1','foundation-toeic-xay-nen-kh-1','Foundation TOEIC (Xây nền)'), ('KH-2','beginners','Beginners')`);
+        assert.equal((await db.query(sql)).rowCount,1);
+        const {rows:[restored]} = await db.query("SELECT * FROM course_catalogs WHERE code='KH-1'");
+        assert.equal(restored.introduction.bullets.length,2);
+        assert.equal(restored.benefits.items.length,4);
+        assert.equal(restored.expected_outcomes.items.length,5);
+        assert.ok(restored.expected_outcomes.media.videoUrl);
+        const benefitsText = restored.benefits.items.map((item: {title: string; description: string}) =>
+          item.title + ': ' + item.description.replaceAll('–','-')).join(' ');
+        const intro = {paragraphs:restored.introduction.paragraphs,heading:restored.name,bullets:[]};
+        await db.query("UPDATE course_catalogs SET introduction=$1,benefits=$2,expected_outcomes=NULL WHERE code='KH-1'",
+          [intro,{items:[],heading:benefitsText}]);
+        assert.equal((await db.query(sql)).rowCount,1);
+        assert.equal((await db.query(sql)).rowCount,0);
+        await db.query("UPDATE course_catalogs SET benefits=$1,expected_outcomes=NULL,introduction=NULL WHERE code='KH-1'",
+          [{items:[{title:'Nội dung riêng',description:'Đã sửa'}]}]);
+        assert.equal((await db.query(sql)).rowCount,0);
+        assert.equal((await db.query("SELECT introduction FROM course_catalogs WHERE code='KH-2'")).rows[0].introduction,null);
+      });
+    });
+    await t.test('Scoped admins can read shared options and cannot administer the catalog', async () => {
       for (const [role, lookup, tuition] of [
-        ['SALES',200,200], ['ACADEMIC',200,403], ['ACCOUNTANT',200,200], ['TEACHER',403,403],
+        ['ADMIN',200,200],
       ] as const) {
         await pool.query(`UPDATE user_role_assignments SET role_id=(SELECT id FROM roles WHERE code=$2),scope_type='OWN' WHERE user_id=$1`, [userId,role]);
         const options = await api(courses+'/lookup');
@@ -172,6 +251,8 @@ test('course publication, effective pricing and shared lookups use the same cata
         if (lookup===200) assert.ok(refIds(options.data).includes(courseId));
         assert.equal((await api(policies+'/lookup')).status,tuition);
         assert.equal((await api(courses)).status,403);
+        assert.equal((await api(detail+'/content')).status,403);
+        assert.equal((await api(detail+'/content','PUT',{revision:'old'})).status,403);
         assert.equal((await api(policies)).status,403);
         assert.equal((await api(detail+'/status','PATCH',{status:'archived'})).status,403);
       }

@@ -1,0 +1,52 @@
+openapi: 3.1.0
+info:
+  title: English Center — Đăng ký tư vấn
+  version: 2.0.0
+servers:
+  - url: /api/v1
+paths:
+  /public/consultations:
+    post:
+      summary: Gửi thông tin liên hệ từ website
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, fullName, phone, courseName]
+              properties:
+                source: {type: string, enum: [footer-form, course-page, schedule-modal]}
+                fullName: {type: string}
+                phone: {type: string}
+                courseName: {type: string}
+                email: {type: string}
+                facebook: {type: string}
+                school: {type: string}
+                purpose: {type: string}
+                currentLevel: {type: string}
+                targetGoal: {type: string}
+                branchName: {type: string}
+                preferredTime: {type: string}
+                scheduleId: {type: string, format: uuid, description: Bắt buộc khi gửi từ lịch khai giảng}
+                note: {type: string}
+      responses:
+        '201': {description: Đã lưu đăng ký}
+        '409': {description: Lịch đã đóng đăng ký hoặc hết chỗ}
+        '422': {description: Thông tin không hợp lệ}
+        '429': {description: Vượt giới hạn số lần gửi}
+  /staff/consultations:
+    get:
+      summary: Xem đăng ký theo thứ tự mới nhất
+      security: [{cookieAuth: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: q, in: query, schema: {type: string, maxLength: 150}, description: Tìm tên khách hoặc thông tin liên hệ hoặc khóa học}
+        - {name: source, in: query, schema: {type: string, enum: [footer-form, course-page, schedule-modal]}}
+      responses:
+        '200': {description: data gồm items (tối đa 25 đăng ký) cùng total và pageSize và hasMore}
+        '401': {description: Cần đăng nhập}
+        '403': {description: Cần quyền consultations.view toàn trung tâm}
+components:
+  securitySchemes:
+    cookieAuth: {type: apiKey, in: cookie, name: ec_session_token}

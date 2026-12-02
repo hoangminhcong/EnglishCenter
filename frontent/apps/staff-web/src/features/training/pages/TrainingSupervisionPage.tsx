@@ -81,7 +81,6 @@ export function TrainingSupervisionPage() {
         return (
           matchText(cls.classCode, search) ||
           matchText(cls.courseName, search) ||
-          matchText(cls.teacherName, search) ||
           matchText(cls.branchName, search)
         )
       }
@@ -174,7 +173,7 @@ export function TrainingSupervisionPage() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <InputField
             id="trn-search"
-            placeholder="Tìm mã lớp, khóa học, giảng viên..."
+            placeholder="Tìm mã lớp, khóa học, cơ sở..."
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)
@@ -255,13 +254,7 @@ export function TrainingSupervisionPage() {
                       Cơ sở & Phòng học
                     </DataTableHeaderCell>
                     <DataTableHeaderCell className="whitespace-nowrap">
-                      Giảng viên phụ trách
-                    </DataTableHeaderCell>
-                    <DataTableHeaderCell className="whitespace-nowrap">
                       Sĩ số & Tiến độ
-                    </DataTableHeaderCell>
-                    <DataTableHeaderCell className="whitespace-nowrap">
-                      Chuyên cần
                     </DataTableHeaderCell>
                     <DataTableHeaderCell className="whitespace-nowrap">
                       Trạng thái
@@ -296,10 +289,6 @@ export function TrainingSupervisionPage() {
                           </p>
                         </DataTableCell>
                         <DataTableCell className="whitespace-nowrap">
-                          <p className="font-semibold text-[#243B53]">{cls.teacherName}</p>
-                          <p className="text-xs text-[#64748B]">{cls.teacherCode}</p>
-                        </DataTableCell>
-                        <DataTableCell className="whitespace-nowrap">
                           <p className="text-xs font-bold text-[#243B53]">
                             {cls.enrolledCount}/{cls.maxCapacity} HV • Buổi {cls.completedSessions}/
                             {cls.totalSessions}
@@ -310,17 +299,6 @@ export function TrainingSupervisionPage() {
                               style={{ width: `${pct}%` }}
                             />
                           </div>
-                        </DataTableCell>
-                        <DataTableCell className="whitespace-nowrap">
-                          {cls.status === 'upcoming' ? (
-                            <span className="text-xs text-[#64748B]">Chưa khai giảng</span>
-                          ) : cls.attendanceRatePercent > 0 ? (
-                            <span className="text-xs font-bold text-[#1F7A4C]">
-                              {cls.attendanceRatePercent}% đi học
-                            </span>
-                          ) : (
-                            <span className="text-xs text-[#64748B]">Chưa điểm danh</span>
-                          )}
                         </DataTableCell>
                         <DataTableCell className="whitespace-nowrap">
                           <Badge
@@ -462,12 +440,6 @@ export function TrainingSupervisionPage() {
                 <strong>{selectedClass.courseName}</strong>
               </p>
               <p>
-                <span className="text-[#64748B]">Giảng viên:</span>{' '}
-                <strong>
-                  {selectedClass.teacherName} ({selectedClass.teacherCode})
-                </strong>
-              </p>
-              <p>
                 <span className="text-[#64748B]">Cơ sở:</span>{' '}
                 <strong>{selectedClass.branchName}</strong>
               </p>
@@ -480,10 +452,6 @@ export function TrainingSupervisionPage() {
                 <strong>
                   {selectedClass.startDate} {'->'} {selectedClass.endDate}
                 </strong>
-              </p>
-              <p>
-                <span className="text-[#64748B]">Hoàn thành BTVN:</span>{' '}
-                <strong>{selectedClass.homeworkCompletionPercent}%</strong>
               </p>
             </div>
           </div>

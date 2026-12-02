@@ -24,12 +24,16 @@ type Metrics = Counts & {
 };
 export async function finish(id: string, version: string, scale: string | null, status: string, at: Date, metrics: Metrics, db: DbClient = pool) {
   const m = metrics;
-  await db.query(`UPDATE test_attempts SET status=$2,submitted_at=$3,timer_paused_at=NULL WHERE id=$1`, [id, status, at]);
-  await db.query(`INSERT INTO test_results(attempt_id,test_version_id,score_scale_version_id,status,submitted_at,
+  await db.query(`WITH finished AS (
+    UPDATE test_attempts SET status=$4,submitted_at=$5,timer_paused_at=NULL WHERE id=$1
+    RETURNING id,status,submitted_at
+  )
+  INSERT INTO test_results(attempt_id,test_version_id,score_scale_version_id,status,submitted_at,
     is_full_test_score_eligible,actual_duration_seconds,total_questions,answered_count,correct_count,incorrect_count,unanswered_count,
     accuracy_percent,listening_correct,listening_total,reading_correct,reading_total,converted_listening_score,converted_reading_score,
     converted_total_score,part_stats,strong_parts,improvement_parts,reviews)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
+    SELECT id,$2,$3,status,submitted_at,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24
+    FROM finished`,
     [id, version, scale, status, at, m.isFullTestScoreEligible, m.actualDurationSeconds, m.totalQuestions, m.correctCount + m.incorrectCount,
       m.correctCount, m.incorrectCount, m.unansweredCount, m.accuracyPercent, m.listeningCorrect, m.listeningTotal, m.readingCorrect, m.readingTotal,
       m.convertedListeningScore, m.convertedReadingScore, m.convertedTotalScore, JSON.stringify(m.partStats),

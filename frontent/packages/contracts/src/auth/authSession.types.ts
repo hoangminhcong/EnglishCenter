@@ -21,7 +21,7 @@ export const STAFF_ACCOUNT_STATUSES = [
 
 export type StaffAccountStatus = (typeof STAFF_ACCOUNT_STATUSES)[number]
 
-export const EMPLOYEE_PROFILE_TYPES = ['EMPLOYEE', 'TEACHER'] as const
+export const EMPLOYEE_PROFILE_TYPES = ['EMPLOYEE'] as const
 export type EmployeeProfileType = (typeof EMPLOYEE_PROFILE_TYPES)[number]
 
 export const EMPLOYEE_WORK_STATUSES = ['ACTIVE', 'INACTIVE'] as const
@@ -74,48 +74,7 @@ export interface StaffEmployeeProfileDto {
   departmentName: string
   jobTitle?: string
   status: EmployeeWorkStatus
-  /** Mở rộng chuyên môn khi profileType === 'TEACHER' */
-  verifiedToeicScore?: number
-  specializations?: readonly string[]
-  assignedClassCodes?: readonly string[]
 }
-
-export interface UserRoleAssignmentDto {
-  userId: string
-  roleId: StaffRole
-  scopeType: AccessScopeType
-  scopeIds?: readonly string[]
-  assignedByUserId?: string
-  assignedAt: IsoDateTimeString
-}
-
-export interface AccountPermissionAuditLogDto {
-  id: string
-  targetUserId: string
-  targetUsername: string
-  targetFullName: string
-  actionType:
-    | 'ACCOUNT_CREATED'
-    | 'PROFILE_UPDATED'
-    | 'ACCOUNT_LOCKED'
-    | 'ACCOUNT_UNLOCKED'
-    | 'ACCOUNT_DISABLED'
-    | 'INVITATION_RESENT'
-    | 'PASSWORD_RESET_REQUESTED'
-    | 'FIRST_LOGIN_PASSWORD_CHANGED'
-    | 'OWN_PASSWORD_CHANGED'
-    | 'OWN_PROFILE_UPDATED'
-  actorUserId: string
-  actorName: string
-  occurredAt: IsoDateTimeString
-  previousSummary?: string
-  nextSummary: string
-  reason?: string
-}
-
-/* ============================================================================
- * 3. BACKEND-DRIVEN AUTHENTICATION, PORTAL RESOLUTION & /api/v1/auth/me CONTRACT
- * ============================================================================ */
 
 export interface StaffLoginRequestDto {
   identifier: string
@@ -232,51 +191,4 @@ export interface StaffOwnProfileBundleDto {
   account: StaffUserAccountDto
   employee: StaffEmployeeProfileDto
   session: AuthenticatedStaffSessionDto
-}
-
-export interface CreateStaffUserRequestDto {
-  profile: {
-    profileType: EmployeeProfileType
-    fullName: string
-    employeeCode: string
-    phone: string
-    email: string
-    branchId: string
-    departmentId: string
-    jobTitle?: string
-    verifiedToeicScore?: number
-    specializations?: readonly string[]
-  }
-  account: {
-    username: string
-    loginEmail: string
-    provisioningMethod: AccountProvisioningMethod
-    temporaryPassword?: string
-    confirmTemporaryPassword?: string
-    mustChangePasswordOnFirstLogin: boolean
-    initialStatus: StaffAccountStatus
-  }
-  authorization: {
-    role: StaffRole
-    scopeType: AccessScopeType
-    scopeIds?: readonly string[]
-    reason?: string
-  }
-}
-
-export interface UpdateStaffUserRequestDto {
-  userId: string
-  profile: {
-    profileType: EmployeeProfileType
-    fullName: string
-    employeeCode: string
-    phone: string
-    email: string
-    branchId: string
-    departmentId: string
-    jobTitle?: string
-    status: EmployeeWorkStatus
-    verifiedToeicScore?: number
-    specializations?: readonly string[]
-  }
 }

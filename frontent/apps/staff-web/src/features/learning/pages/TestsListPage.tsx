@@ -20,7 +20,7 @@ import {
   SelectField,
 } from '@english-center/ui'
 import { TEST_DIFFICULTIES, type TestDifficulty } from '@english-center/contracts'
-import { matchText, paginate, slugifyVi } from '@english-center/utils'
+import { matchText, paginate } from '@english-center/utils'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useStaffAuth } from '@/features/auth/hooks/useStaffAuth'
 import {
@@ -223,7 +223,7 @@ export function TestsListPage() {
           <InputField
             id="tst-search"
             label="Tìm kiếm đề thi"
-            placeholder="Nhập mã đề ETS-2026-T01, tên đề hoặc bộ sưu tập..."
+            placeholder="Tìm theo mã đề, tên đề hoặc bộ sưu tập…"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)
@@ -437,7 +437,7 @@ export function TestsListPage() {
             </Button>
             <Button
               loading={createMutation.isPending}
-              disabled={!newForm.code.trim() || !newForm.title.trim() || !newForm.slug.trim()}
+              disabled={!newForm.title.trim()}
               onClick={() => createMutation.mutate()}
             >
               Khởi tạo & Mở trình soạn thảo
@@ -453,18 +453,6 @@ export function TestsListPage() {
           )}
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <InputField
-              label="Mã đề thi *"
-              placeholder="VD: TOEIC-2026-T01"
-              value={newForm.code}
-              onChange={(e) => setNewForm({ ...newForm, code: e.target.value })}
-            />
-            <InputField
-              label="Đường dẫn Slug *"
-              placeholder="toeic-test-01"
-              value={newForm.slug}
-              onChange={(e) => setNewForm({ ...newForm, slug: slugifyVi(e.target.value) })}
-            />
             <div className="sm:col-span-2">
               <InputField
                 label="Tên đề thi hiển thị *"
@@ -475,7 +463,6 @@ export function TestsListPage() {
                   setNewForm((prev) => ({
                     ...prev,
                     title,
-                    slug: prev.slug ? prev.slug : slugifyVi(title),
                   }))
                 }}
               />

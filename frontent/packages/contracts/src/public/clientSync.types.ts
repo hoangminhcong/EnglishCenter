@@ -1,6 +1,4 @@
-import type { IsoDateString, IsoDateTimeString, VndAmount } from '../common/api.types'
-import type { AccountingReceivableStatus, PaymentMethodCode } from '../operations/operations.types'
-import type { LeadSource } from '../sales/sales.types'
+import type { IsoDateString, IsoDateTimeString } from '../common/api.types'
 
 /* ============================================================================
  * 1. SHARED LEVEL, DIFFICULTY & EMPLOYMENT TAXONOMIES (CLIENT <-> STAFF)
@@ -100,22 +98,23 @@ export interface PublicAchievementDto {
   publishedDate: IsoDateString
 }
 
+export type ConsultationSource = 'footer-form' | 'schedule-modal' | 'course-page'
+
 export interface PublicConsultationCreateDto {
+  source: ConsultationSource
   fullName: string
   phone: string
   email?: string
-  facebookUrl?: string
-  schoolOrWork?: string
-  learningNeed?: string
-  currentLevelNote?: string
-  targetGoalNote?: string
-  preferredContactTime?: string
-  courseId?: string
-  courseName?: string
-  branchId?: string
+  facebook?: string
+  school?: string
+  purpose?: string
+  currentLevel?: string
+  targetGoal?: string
+  courseName: string
   branchName?: string
-  classId?: string
-  source: LeadSource
+  preferredTime?: string
+  scheduleId?: string
+  note?: string
 }
 
 /* ============================================================================
@@ -207,49 +206,4 @@ export interface PublicStudentTestDto {
   parts: readonly PublicTestPartDto[]
   createdAt: IsoDateTimeString
   updatedAt: IsoDateTimeString
-}
-
-/* ============================================================================
- * 4. STUDENT PORTAL FINANCIAL READ-ONLY VIEW CONTRACT (WORKFLOW 7)
- * - Chỉ trả dữ liệu thuộc học viên đang xác thực (không lộ dữ liệu tài chính người khác).
- * ============================================================================ */
-
-export interface StudentReceiptViewDto {
-  id: string
-  receiptNumber: string
-  transactionCode: string
-  amountVnd: VndAmount
-  paymentMethod: PaymentMethodCode
-  paidAt: IsoDateTimeString
-  issuedAt: IsoDateTimeString
-  reasonContent: string
-}
-
-export interface StudentTuitionItemDto {
-  receivableId: string
-  receivableCode: string
-  courseId: string
-  courseName: string
-  classId: string
-  classCode: string
-  branchName: string
-  listedTuitionVnd: VndAmount
-  discountAmountVnd: VndAmount
-  discountReason?: string
-  totalReceivableVnd: VndAmount
-  paidConfirmedVnd: VndAmount
-  pendingVerificationVnd: VndAmount
-  remainingVnd: VndAmount
-  dueDate: IsoDateString
-  status: AccountingReceivableStatus
-  receipts: readonly StudentReceiptViewDto[]
-}
-
-export interface StudentTuitionOverviewDto {
-  studentId: string
-  studentCode: string
-  totalReceivableVnd: VndAmount
-  totalPaidConfirmedVnd: VndAmount
-  totalRemainingVnd: VndAmount
-  items: readonly StudentTuitionItemDto[]
 }

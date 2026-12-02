@@ -1,41 +1,26 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
+  ContactRound,
   Award,
   BarChart3,
-  BookMarked,
   BookOpen,
   Briefcase,
   Building2,
-  CalendarDays,
-  CheckSquare,
   ChevronDown,
   ChevronRight,
-  ClipboardCheck,
-  ClipboardList,
-  CreditCard,
   FileCheck2,
-  FilePlus2,
-  FileSpreadsheet,
-  FileText,
   FolderOpen,
   Globe,
   GraduationCap,
-  Headset,
-  History,
   KeyRound,
   Landmark,
   Layers,
   LayoutDashboard,
   Newspaper,
-  Receipt,
-  RefreshCcw,
   SlidersHorizontal,
   Sparkles,
-  TrendingUp,
-  UserCheck,
   UserCog,
-  Users,
   Wallet,
   X,
 } from 'lucide-react'
@@ -50,15 +35,13 @@ import {
   hasAnyPermission,
 } from '@/services/permissions/permissions.config'
 import { useStaffAuth } from '@/features/auth/hooks/useStaffAuth'
-import type { StaffRole } from '@/types/rbac.types'
 
 const ICON_MAP: Record<StaffNavIconName, typeof LayoutDashboard> = {
   dashboard: LayoutDashboard,
-  accounts: Users,
-  roles: KeyRound,
   courses: BookOpen,
   tuition: Wallet,
   training: GraduationCap,
+  accounts: ContactRound,
   cms_hub: Globe,
   center_info: Landmark,
   branches: Building2,
@@ -71,39 +54,8 @@ const ICON_MAP: Record<StaffNavIconName, typeof LayoutDashboard> = {
   tests: FileCheck2,
   toeic_config: SlidersHorizontal,
   reports: BarChart3,
-  sales_dashboard: Headset,
-  sales_courses: BookOpen,
-  sales_new_reg: FilePlus2,
-  sales_registrations: ClipboardCheck,
-  acc_dashboard: LayoutDashboard,
-  acc_payments: CreditCard,
-  acc_receivables: Wallet,
-  acc_transactions: History,
-  acc_receipts: Receipt,
-  acc_reports: BarChart3,
-  aca_dashboard: LayoutDashboard,
-  aca_students: Users,
-  aca_classes: GraduationCap,
-  aca_placement: UserCheck,
-  aca_requests: RefreshCcw,
-  aca_course_content: BookMarked,
-  tea_dashboard: LayoutDashboard,
-  tea_classes: GraduationCap,
-  tea_plans: FileText,
-  tea_attendance: CheckSquare,
-  tea_assignments: ClipboardList,
-  tea_gradebook: FileSpreadsheet,
-  tea_progress: TrendingUp,
-  tea_schedule: CalendarDays,
 }
 
-const PORTAL_SUBTITLE_BY_ROLE: Record<StaffRole, string> = {
-  ADMIN: 'Admin Portal',
-  SALES: 'Sales CRM Portal',
-  ACCOUNTANT: 'Accounting Portal',
-  ACADEMIC: 'Academic Portal',
-  TEACHER: 'Teacher Portal',
-}
 
 interface StaffSidebarProps {
   collapsed: boolean
@@ -145,9 +97,7 @@ export function StaffSidebar({ collapsed, mobileOpen, onCloseMobile }: StaffSide
     }))
   }
 
-  const portalSubtitle = session
-    ? PORTAL_SUBTITLE_BY_ROLE[session.role]
-    : 'Staff & Operations Portal'
+  const portalSubtitle = 'Admin Portal'
 
   const isProfileInfoActive =
     location.pathname === '/profile' && !location.search.includes('tab=password')

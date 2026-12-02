@@ -10,7 +10,8 @@ import {
 } from 'lucide-react'
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/components/ui/StateViews'
 import { useAuth } from '@/features/auth/hooks/useAuth'
-import { useTestAttemptSession } from '@/features/test-online/hooks/useTestAttempt'
+import { ApiClientError } from '@/services/api/httpClient'
+import { useSubmitAttempt, useTestAttemptProgress, useTestAttemptSession } from '@/features/test-online/hooks/useTestAttempt'
 import { useTestTimer } from '@/features/test-online/hooks/useTestTimer'
 import { attemptApi } from '@/features/test-online/api/attemptApi'
 import TestTimer from '@/features/test-online/components/TestTimer'
@@ -46,23 +47,27 @@ export default function TestTakingPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const { data: session, loading, error, retry } = useTestAttemptSession(attemptId)
+  const submitAttempt = useSubmitAttempt()
 
-  const [localAttempt, setLocalAttempt] = useState<TestAttempt | null>(null)
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null)
+  const { attempt, savedAttempt, saveProgress, flushProgress, unsavedAnswers, retryAnswers, keepServerAnswer } = useTestAttemptProgress(session?.attempt)
   const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(null)
   const [submitModalOpen, setSubmitModalOpen] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [progressError, setProgressError] = useState<string | null>(null)
+  const [closingAudio, setClosingAudio] = useState<{ id: string; saving: boolean } | null>(null)
   const [exitModalOpen, setExitModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [submitReason, setSubmitReason] = useState<'submitted' | 'expired'>('submitted')
+  const [retryingAnswers, setRetryingAnswers] = useState(false)
   const [navDrawerOpen, setNavDrawerOpen] = useState(false)
 
   const allowLeaveRef = useRef(false)
-
-  const attempt =
-    localAttempt && localAttempt.id === session?.attempt.id
-      ? localAttempt
-      : (session?.attempt ?? null)
+  const scrollTargetRef = useRef<string | null>(null)
   const test = session?.test ?? null
+
+  const reportProgressError = useCallback((err: unknown) => {
+    setProgressError(err instanceof Error ? err.message : 'Không thể lưu tiến độ. Vui lòng thử lại.')
+  }, [])
 
   const isExamInProgress = Boolean(
     attempt && attempt.status === 'in_progress' && !submitting,
@@ -87,18 +92,19 @@ export default function TestTakingPage() {
   }, [isExamInProgress])
 
   useEffect(() => {
-    if (attempt && attempt.status !== 'in_progress') {
+    if (attempt && attempt.status !== 'in_progress' && !submitting) {
       navigate(`/test-online/result/${attempt.id}`, { replace: true })
     }
-  }, [attempt, navigate])
+  }, [attempt, submitting, navigate])
 
+  const selectedParts = attempt?.selectedParts
   const activeParts = useMemo(() => {
-    if (!test || !attempt) return []
-    const set = new Set(attempt.selectedParts)
+    if (!test || !selectedParts) return []
+    const set = new Set(selectedParts)
     return test.parts
       .filter((p) => set.has(p.partNumber))
       .sort((a, b) => a.partNumber - b.partNumber)
-  }, [test, attempt])
+  }, [test, selectedParts])
 
   /**
    * Chuỗi bước làm bài:
@@ -152,29 +158,42 @@ export default function TestTakingPage() {
     [attempt],
   )
 
-  const handleAutoExpire = useCallback(async () => {
-    if (!attempt || attempt.status !== 'in_progress' || submitting) return
+  const finishAttempt = useCallback(async (reason: 'submitted' | 'expired') => {
+    if (!attempt || !test || attempt.status !== 'in_progress' || allowLeaveRef.current) return
     setSubmitting(true)
+    setSubmitError(null)
+    setSubmitReason(reason)
+    setSubmitModalOpen(true)
     allowLeaveRef.current = true
     try {
-      await attemptApi.submitAttempt(attempt.id, 'expired')
+      const saved = await flushProgress()
+      if (reason === 'submitted') {
+        if (!saved) throw new Error('Có thay đổi chưa lưu. Kiểm tra các câu được báo lỗi rồi gửi lại.')
+        await retryAnswers()
+      }
+      await submitAttempt(attempt, test, reason)
       navigate(`/test-online/result/${attempt.id}`, { replace: true })
-    } catch {
+    } catch (err) {
+      if (reason === 'expired' && err instanceof ApiClientError && err.status === 409) {
+        setSubmitReason('submitted')
+        setSubmitModalOpen(false)
+        setProgressError(err.message)
+      } else {
+        setSubmitError(err instanceof Error ? err.message : 'Chưa xác nhận được kết quả. Vui lòng thử lại.')
+      }
       allowLeaveRef.current = false
       setSubmitting(false)
     }
-  }, [attempt, submitting, navigate])
+  }, [attempt, test, navigate, flushProgress, retryAnswers, submitAttempt])
+
+  const handleAutoExpire = useCallback(() => { void finishAttempt('expired') }, [finishAttempt])
 
   const timer = useTestTimer(
-    attempt?.deadlineAt,
-    Boolean(
-      attempt &&
-        attempt.status === 'in_progress' &&
-        attempt.currentStage === 'questions',
-    ),
+    savedAttempt?.deadlineAt,
+    savedAttempt?.status === 'in_progress' && savedAttempt.currentStage === 'questions',
     handleAutoExpire,
-    attempt?.currentStage === 'part_intro'
-      ? (attempt.timerPausedAt ?? attempt.startedAt)
+    savedAttempt?.currentStage === 'part_intro'
+      ? (savedAttempt.timerPausedAt ?? savedAttempt.startedAt)
       : undefined,
   )
 
@@ -185,176 +204,134 @@ export default function TestTakingPage() {
     )
   }, [activeParts, attempt])
 
-  // Tìm chính xác nhóm câu hỏi hiện tại theo selectedGroupId hoặc theo currentQuestionId (đảm bảo chuyển cụm câu ở Part 6, 7 và tải lại trang luôn đúng nhóm)
-  const currentGroup = useMemo(() => {
-    if (!currentPart) return undefined
-    if (selectedGroupId) {
-      const found = currentPart.questionGroups.find((g) => g.id === selectedGroupId)
-      if (found) return found
-    }
-    const targetQId = selectedQuestionId ?? attempt?.currentQuestionId
-    if (targetQId) {
-      const byQuestion = currentPart.questionGroups.find((g) =>
-        g.questions.some((q) => q.id === targetQId),
-      )
-      if (byQuestion) return byQuestion
-    }
-    return currentPart.questionGroups[0]
-  }, [currentPart, selectedGroupId, selectedQuestionId, attempt?.currentQuestionId])
+  const currentGroup = currentPart?.questionGroups.find((group) =>
+    group.questions.some((question) => question.id === attempt?.currentQuestionId),
+  ) ?? currentPart?.questionGroups[0]
 
   const activeQuestionId =
-    selectedQuestionId ??
-    attempt?.currentQuestionId ??
-    currentGroup?.questions[0]?.id ??
-    ''
+    (currentGroup?.questions.some((question) => question.id === selectedQuestionId)
+      ? selectedQuestionId
+      : attempt?.currentQuestionId) ?? currentGroup?.questions[0]?.id ?? ''
 
-  /**
-   * Hàm điều hướng trung tâm tuân thủ nghiêm ngặt quy chế TOEIC:
-   * - Không cho vào Reading khi chưa hoàn thành Listening (`!effectiveAttempt.listeningCompleted`).
-   * - Không cho quay ngược về Listening sau khi đã sang Reading (`effectiveAttempt.listeningCompleted`).
-   * - Ở Reading (Part 5, 6, 7), khi bấm chọn câu/Part trực tiếp (`skipIntroIfReading = true`), mở thẳng câu/cụm câu đó mà không bị kẹt ở màn hình giới thiệu.
-   */
-  const moveToPartAndGroup = useCallback(
-    async (
-      targetPart: TestPart,
-      targetGroup: QuestionGroup,
-      targetQuestionId?: string,
-      options?: {
-        withListeningDoneNotice?: boolean
-        overrideAttempt?: TestAttempt
-        skipIntroIfReading?: boolean
-      },
-    ) => {
-      const effectiveAttempt = options?.overrideAttempt ?? attempt
-      if (!effectiveAttempt) return
+  const moveToPartAndGroup = async (
+    targetPart: TestPart,
+    targetGroup: QuestionGroup,
+    questionId = targetGroup.questions[0]?.id,
+    { skipIntroIfReading = false, scrollToQuestion = false } = {},
+  ) => {
+    if (!attempt || !questionId || allowLeaveRef.current) return
 
-      // Chặn nhảy vào Reading khi chưa nghe xong Listening
-      if (targetPart.section === 'reading' && !effectiveAttempt.listeningCompleted) {
-        return
+    scrollTargetRef.current = scrollToQuestion ? questionId : null
+    setProgressError(null)
+    setSelectedQuestionId(null)
+    const cursor = {
+      currentPartNumber: targetPart.partNumber,
+      currentQuestionId: questionId,
+      listeningJustCompletedNotice: false,
+    }
+    const previewReadingCursor = (visible: TestAttempt): TestAttempt => {
+      if (!visible.listeningCompleted || visible.status !== 'in_progress') return visible
+      const introduced = visible.introducedParts.includes(targetPart.partNumber)
+      return {
+        ...visible, ...cursor,
+        currentStage: introduced || skipIntroIfReading ? 'questions' : 'part_intro',
+        introducedParts: !introduced && skipIntroIfReading ? [...visible.introducedParts, targetPart.partNumber] : visible.introducedParts,
       }
-
-      // Chặn quay lại Listening khi đã hoàn thành Listening (đã sang Reading)
-      if (targetPart.section === 'listening' && effectiveAttempt.listeningCompleted) {
-        return
-      }
-
-      const qId = targetQuestionId ?? targetGroup.questions[0]?.id ?? ''
-      const forceQuestions =
-        Boolean(options?.skipIntroIfReading) && targetPart.section === 'reading'
-
-      // Nếu đang đứng ở màn hình giới thiệu Part mà nhảy thẳng vào câu hỏi Reading -> bù lại thời gian tạm dừng trước khi mở câu hỏi
-      if (forceQuestions && !effectiveAttempt.introducedParts.includes(targetPart.partNumber)) {
-        await attemptApi.confirmPartIntroduction(
-          effectiveAttempt.id,
-          targetPart.partNumber,
-          qId,
-        )
-      }
-
-      const nextIntroduced = forceQuestions
-        ? Array.from(new Set([...effectiveAttempt.introducedParts, targetPart.partNumber]))
-        : effectiveAttempt.introducedParts
-
-      const hasSeenIntro = nextIntroduced.includes(targetPart.partNumber)
-      const nextStage: TestAttempt['currentStage'] = hasSeenIntro ? 'questions' : 'part_intro'
-
-      setSelectedGroupId(targetGroup.id)
-      setSelectedQuestionId(qId)
-
-      const updated = await attemptApi.saveAttemptProgress(effectiveAttempt.id, {
-        introducedParts: nextIntroduced,
-        currentPartNumber: targetPart.partNumber,
-        currentStage: nextStage,
-        currentQuestionId: qId,
-        listeningCompleted: effectiveAttempt.listeningCompleted,
-        listeningJustCompletedNotice: Boolean(options?.withListeningDoneNotice),
-      })
-      setLocalAttempt(updated)
-    },
-    [attempt],
-  )
+    }
+    try {
+      await saveProgress((saved) => {
+        if (skipIntroIfReading && targetPart.section === 'reading' &&
+          !saved.introducedParts.includes(targetPart.partNumber)) {
+          return attemptApi.confirmPartIntroduction(saved.id, targetPart.partNumber, questionId)
+        }
+        return attemptApi.saveAttemptProgress(saved.id, cursor)
+      }, targetPart.section === 'reading' ? previewReadingCursor : undefined)
+    } catch (err) {
+      if (scrollTargetRef.current === questionId) scrollTargetRef.current = null
+      reportProgressError(err)
+    }
+  }
 
   const handleConfirmPartIntro = async () => {
-    if (!attempt || !currentPart) return
-    const firstGroup = currentPart.questionGroups[0]
-    const firstQId = firstGroup?.questions[0]?.id
-    if (firstGroup) {
-      setSelectedGroupId(firstGroup.id)
-      setSelectedQuestionId(firstQId ?? '')
+    if (!attempt || !currentPart || !activeQuestionId || allowLeaveRef.current) return
+    setProgressError(null)
+    try {
+      await saveProgress((saved) => attemptApi.confirmPartIntroduction(
+        saved.id,
+        currentPart.partNumber,
+        activeQuestionId,
+      ), currentPart.section === 'reading' ? (visible) => ({
+        ...visible, currentStage: 'questions', currentPartNumber: currentPart.partNumber, currentQuestionId: activeQuestionId,
+        introducedParts: visible.introducedParts.includes(currentPart.partNumber) ? visible.introducedParts : [...visible.introducedParts, currentPart.partNumber],
+      }) : undefined)
+    } catch (err) {
+      reportProgressError(err)
     }
-    const updated = await attemptApi.confirmPartIntroduction(
-      attempt.id,
-      currentPart.partNumber,
-      firstQId,
-    )
-    setLocalAttempt(updated)
   }
 
-  const handleSelectAnswer = async (questionId: string, optionId: string) => {
-    if (!attempt || attempt.status !== 'in_progress') return
+  const handleSelectAnswer = (questionId: string, optionId: string) => {
+    if (!attempt || attempt.status !== 'in_progress' || allowLeaveRef.current || listeningAnswersClosed) return
+    setProgressError(null)
     setSelectedQuestionId(questionId)
-    const updated = await attemptApi.saveAttemptProgress(attempt.id, {
-      answers: { [questionId]: optionId },
-      currentQuestionId: questionId,
-    })
-    setLocalAttempt(updated)
+    const answers = { [questionId]: optionId }
+    void saveProgress(
+      (saved) => {
+        const canUpdateCursor = !currentStep?.singleQuestion
+          && currentGroup?.questions.some((question) => question.id === saved.currentQuestionId)
+        return attemptApi.saveAttemptProgress(saved.id, {
+          answers,
+          currentQuestionId: canUpdateCursor ? questionId : undefined,
+        })
+      },
+      (visible) => ({ ...visible, answers: { ...visible.answers, ...answers } }),
+      { questionId, optionId },
+    ).catch(reportProgressError)
   }
 
-  const handleToggleFlag = async (questionId: string) => {
-    if (!attempt || attempt.status !== 'in_progress') return
-    const exists = attempt.flaggedQuestionIds.includes(questionId)
-    const nextFlags = exists
-      ? attempt.flaggedQuestionIds.filter((id) => id !== questionId)
-      : [...attempt.flaggedQuestionIds, questionId]
-
-    const updated = await attemptApi.saveAttemptProgress(attempt.id, {
-      flaggedQuestionIds: nextFlags,
-    })
-    setLocalAttempt(updated)
+  const handleToggleFlag = (questionId: string) => {
+    if (!attempt || attempt.status !== 'in_progress' || allowLeaveRef.current) return
+    setProgressError(null)
+    const shouldFlag = !attempt.flaggedQuestionIds.includes(questionId)
+    const updateFlags = (saved: TestAttempt) => {
+      const ids = new Set(saved.flaggedQuestionIds)
+      if (shouldFlag) ids.add(questionId)
+      else ids.delete(questionId)
+      return { ...saved, flaggedQuestionIds: [...ids] }
+    }
+    void saveProgress(
+      (saved) => attemptApi.saveAttemptProgress(saved.id, {
+        flaggedQuestionIds: updateFlags(saved).flaggedQuestionIds,
+      }),
+      updateFlags,
+    ).catch(reportProgressError)
   }
 
-  const handleAudioPlayStarted = useCallback(
-    async (audioGroupId: string) => {
-      if (!attempt) return
-      const updated = await attemptApi.updateAudioStatus(attempt.id, audioGroupId, 'PLAYING')
-      if (updated) setLocalAttempt(updated)
-    },
-    [attempt],
-  )
+  const handleAudioPlayStarted = useCallback(async (audioGroupId: string) => {
+    try {
+      await saveProgress(async (saved) =>
+        await attemptApi.updateAudioStatus(saved.id, audioGroupId, 'PLAYING') ?? saved,
+      )
+    } catch (err) {
+      reportProgressError(err)
+      throw err
+    }
+  }, [saveProgress, reportProgressError])
 
   const currentStepIndex = useMemo(() => {
     if (!currentGroup) return 0
     const byQuestion = examSteps.findIndex(
       (step) =>
         step.group.id === currentGroup.id &&
-        (step.singleQuestion ? step.singleQuestion.id === activeQuestionId : true),
+        (step.singleQuestion ? step.singleQuestion.id === attempt?.currentQuestionId : true),
     )
     if (byQuestion >= 0) return byQuestion
     return Math.max(
       0,
       examSteps.findIndex((step) => step.group.id === currentGroup.id),
     )
-  }, [examSteps, currentGroup, activeQuestionId])
+  }, [examSteps, currentGroup, attempt?.currentQuestionId])
 
   const currentStep = examSteps[currentStepIndex]
-
-  // Giữ tham chiếu mới nhất để callback kết thúc âm thanh luôn lấy đúng vị trí bước hiện tại (không bị stale closure khi học viên vừa bấm chọn đáp án)
-  const stepContextRef = useRef({
-    attempt,
-    currentPart,
-    currentGroup,
-    currentStepIndex,
-    examSteps,
-  })
-  useEffect(() => {
-    stepContextRef.current = {
-      attempt,
-      currentPart,
-      currentGroup,
-      currentStepIndex,
-      examSteps,
-    }
-  }, [attempt, currentPart, currentGroup, currentStepIndex, examSteps])
 
   // Cuộn về đầu trang khi chuyển bước làm bài / chuyển cụm câu / chuyển Part (không cuộn khi chọn đáp án câu dưới trong cùng cụm)
   useEffect(() => {
@@ -366,61 +343,48 @@ export default function TestTakingPage() {
     currentStepIndex,
   ])
 
-  // Ngay khi âm thanh của câu/cụm câu Listening phát xong -> Khóa lượt nghe đó và TỰ ĐỘNG chuyển luôn sang câu/cụm tiếp theo
-  const handleAudioPlayCompleted = useCallback(
-    async (audioGroupId: string) => {
-      const {
-        attempt: latestAttempt,
-        currentPart: latestPart,
-        currentStepIndex: latestIdx,
-        examSteps: latestSteps,
-      } = stepContextRef.current
+  useEffect(() => {
+    if (navDrawerOpen || scrollTargetRef.current !== activeQuestionId) return
+    const question = document.getElementById(`test-question-${activeQuestionId}`)
+    if (question) {
+      scrollTargetRef.current = null
+      question.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }, [navDrawerOpen, activeQuestionId, attempt?.currentStage, currentStepIndex])
 
-      if (!latestAttempt || !latestPart) return
-      const updated = await attemptApi.updateAudioStatus(
-        latestAttempt.id,
-        audioGroupId,
-        'LOCKED',
+  const handleAudioPlayCompleted = useCallback(async (audioGroupId: string) => {
+    setClosingAudio({ id: audioGroupId, saving: true })
+    try {
+      await retryAnswers()
+      const updated = await saveProgress(async (saved) =>
+        await attemptApi.updateAudioStatus(saved.id, audioGroupId, 'LOCKED') ?? saved,
       )
-      if (!updated) return
-      setLocalAttempt(updated)
-
-      const nextStep = latestSteps[latestIdx + 1]
-      if (!nextStep) {
-        if (updated.listeningCompleted) {
-          setSubmitModalOpen(true)
-        }
-        return
+      setSelectedQuestionId(null)
+      setClosingAudio(null)
+      if (updated.status === 'in_progress' && updated.listeningCompleted &&
+        !activeParts.some((part) => part.section === 'reading') && !allowLeaveRef.current) {
+        setSubmitModalOpen(true)
       }
-
-      const isTransitionToReading =
-        latestPart.section === 'listening' && nextStep.part.section === 'reading'
-
-      await moveToPartAndGroup(
-        nextStep.part,
-        nextStep.group,
-        nextStep.firstQuestionId,
-        {
-          withListeningDoneNotice: isTransitionToReading,
-          overrideAttempt: updated,
-        },
-      )
-    },
-    [moveToPartAndGroup],
-  )
+    } catch (err) {
+      setClosingAudio({ id: audioGroupId, saving: false })
+      reportProgressError(err)
+      throw err
+    }
+  }, [activeParts, saveProgress, retryAnswers, reportProgressError])
 
   const isListeningSection = currentPart?.section === 'listening'
+  const singleQuestion = currentStep?.singleQuestion
 
   // Kiểm tra bước hiện tại có file âm thanh hay bị khuyết âm thanh:
   // Nếu là Part 1–4 có âm thanh -> tự chuyển câu khi hết âm thanh (ẩn nút CÂU TIẾP).
   // Nếu câu ở Part 1–4 bị bỏ trống/khuyết âm thanh -> tự hiện nút CÂU TIẾP để không bao giờ kẹt bài thi.
   const currentStepAudioKey = useMemo(() => {
-    if (!currentGroup) return ''
+    if (!isListeningSection || !currentGroup) return ''
     const gMedia = normalizeGroupMedia(currentGroup)
-    if (currentStep?.singleQuestion) {
-      const qMedia = normalizeQuestionMedia(currentStep.singleQuestion)
+    if (singleQuestion) {
+      const qMedia = normalizeQuestionMedia(singleQuestion)
       if (qMedia.audios.length > 0 && gMedia.audios.length === 0) {
-        return currentStep.singleQuestion.id
+        return singleQuestion.id
       }
       if (gMedia.audios.length > 0) {
         return currentGroup.audioGroupId ?? currentGroup.id
@@ -428,9 +392,14 @@ export default function TestTakingPage() {
       return ''
     }
     return gMedia.audios.length > 0 ? (currentGroup.audioGroupId ?? currentGroup.id) : ''
-  }, [currentGroup, currentStep])
+  }, [currentGroup, singleQuestion, isListeningSection])
 
   const isListeningWithAudio = isListeningSection && Boolean(currentStepAudioKey)
+  const currentAudioState = attempt?.audioStates[currentStepAudioKey]
+  const listeningAnswersClosed = isListeningSection && (
+    closingAudio?.id === currentStepAudioKey || attempt?.listeningCompleted ||
+    currentAudioState?.status === 'COMPLETED' || currentAudioState?.status === 'LOCKED'
+  )
 
   // Ở phần Reading (Part 5, 6, 7): cho phép chuyển qua lại tự do giữa các câu và các cụm câu thuộc Reading (nhưng không lùi ngược vào Listening)
   const canGoPrevStep = useMemo(() => {
@@ -456,9 +425,7 @@ export default function TestTakingPage() {
     if (!canGoPrevStep) return
     const prev = examSteps[currentStepIndex - 1]
     if (prev) {
-      void moveToPartAndGroup(prev.part, prev.group, prev.firstQuestionId, {
-        skipIntroIfReading: true,
-      })
+      void moveToPartAndGroup(prev.part, prev.group, prev.firstQuestionId, { skipIntroIfReading: true })
     }
   }
 
@@ -488,16 +455,13 @@ export default function TestTakingPage() {
         currentPart?.partNumber === targetPart.partNumber &&
         currentGroup?.id === targetGroup.id
 
-      if (!isSameActiveListeningGroup) {
+      if (!isSameActiveListeningGroup || (currentStep?.singleQuestion && currentStep.singleQuestion.id !== questionId)) {
         return
       }
 
       setNavDrawerOpen(false)
+      scrollTargetRef.current = questionId
       setSelectedQuestionId(questionId)
-      window.setTimeout(() => {
-        const el = document.getElementById(`test-question-${questionId}`)
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      }, 40)
       return
     }
 
@@ -511,35 +475,30 @@ export default function TestTakingPage() {
     const isMultiQuestionGroup = isMultiQuestionSharedGroup(targetGroup)
 
     void moveToPartAndGroup(targetPart, targetGroup, questionId, {
-      skipIntroIfReading: true,
-    }).then(() => {
-      if (isMultiQuestionGroup) {
-        window.setTimeout(() => {
-          const el = document.getElementById(`test-question-${questionId}`)
-          el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        }, 60)
-      }
+      skipIntroIfReading: true, scrollToQuestion: isMultiQuestionGroup,
     })
   }
 
-  const handleConfirmSubmit = async () => {
-    if (!attempt || submitting) return
-    setSubmitting(true)
-    setSubmitError(null)
-    allowLeaveRef.current = true
+  const resolveUnsavedAnswers = async (useServerForQuestion?: string) => {
+    if (retryingAnswers || allowLeaveRef.current) return
+    setRetryingAnswers(true)
+    setProgressError(null)
     try {
-      await attemptApi.submitAttempt(attempt.id, 'submitted')
-      navigate(`/test-online/result/${attempt.id}`, { replace: true })
+      if (useServerForQuestion) await keepServerAnswer(useServerForQuestion)
+      else await retryAnswers()
     } catch (err) {
-      setSubmitting(false)
-      allowLeaveRef.current = false
-      setSubmitError(
-        err instanceof Error
-          ? err.message
-          : 'Không thể nộp bài lúc này. Bài làm của bạn vẫn được giữ nguyên, hãy thử lại.',
-      )
+      reportProgressError(err)
+    } finally {
+      setRetryingAnswers(false)
     }
   }
+
+  const unsavedLabels = unsavedAnswers.map(change => {
+    const question = activeParts.flatMap(part => part.questionGroups).flatMap(group => group.questions)
+      .find(q => q.id === change.questionId)
+    const option = question?.options.find(item => item.id === change.optionId)
+    return { id: change.questionId, label: question ? `Câu ${question.questionNumber}${option ? ` (${option.label})` : ''}` : 'Lựa chọn cũ' }
+  })
 
   const handleConfirmExitExam = () => {
     allowLeaveRef.current = true
@@ -578,20 +537,21 @@ export default function TestTakingPage() {
     )
   }
 
-  if (!test || !attempt || !currentPart) {
+  if (!attempt) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-12">
         <EmptyBlock
           title="Không tìm thấy phiên làm bài"
-          description="Mã lượt thi không hợp lệ hoặc đã bị xóa."
+          description="Hãy mở lượt thi bằng tài khoản hoặc trình duyệt đã dùng khi bắt đầu."
+          action={<button type="button" onClick={() => navigate('/test-online')}>Về danh sách đề thi</button>}
         />
       </div>
     )
   }
 
-  const currentAudioState = currentStepAudioKey
-    ? attempt.audioStates[currentStepAudioKey]
-    : undefined
+  if (!test || !currentPart) {
+    return <ErrorBlock message="Không tải được phần thi đã chọn của lượt làm bài này." onRetry={retry} />
+  }
 
   return (
     <div className="ec-reading-font min-h-screen bg-[#F5FAFE] pb-16">
@@ -677,6 +637,7 @@ export default function TestTakingPage() {
               activeParts={activeParts}
               currentPartNumber={currentPart.partNumber}
               currentGroupId={currentGroup?.id}
+              singleListeningQuestionId={currentStep?.singleQuestion?.id}
               currentStage={attempt.currentStage}
               activeQuestionId={activeQuestionId}
               answers={attempt.answers}
@@ -691,6 +652,41 @@ export default function TestTakingPage() {
 
       {/* Khu vực nội dung chính của phòng thi */}
       <div className="mx-auto max-w-7xl px-4 pt-6 lg:px-6">
+        {unsavedLabels.length > 0 && (
+          <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            <p role="alert">Đáp án chưa được xác nhận. Bạn có thể lưu lại hoặc bỏ thay đổi để dùng bài đã lưu trên máy chủ.</p>
+            <ul className="my-2">
+              {unsavedLabels.map(({ id, label }) => (
+                <li key={id} className="flex items-center gap-3">
+                  <strong>{label}</strong>
+                  <button type="button" disabled={retryingAnswers || submitting} className="underline"
+                    aria-label={`Dùng đáp án đã lưu cho ${label}`} onClick={() => void resolveUnsavedAnswers(id)}>Dùng bài đã lưu</button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" disabled={retryingAnswers || submitting} onClick={() => void resolveUnsavedAnswers()} className="font-bold underline">
+              {retryingAnswers ? 'Đang lưu…' : 'Lưu lại đáp án'}
+            </button>
+          </div>
+        )}
+        {closingAudio?.id === currentStepAudioKey && (
+          <p role="status" className="mb-3 text-sm font-semibold text-[#243B53]">
+            {closingAudio.saving ? 'Đang lưu phần nghe vừa xong…' : 'Phần nghe đang chờ lưu. Khi có kết nối, bấm “Tiếp tục phần nghe”.'}
+          </p>
+        )}
+        {progressError && (
+          <div role="alert" className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-2.5 text-xs font-semibold text-[#B91C1C]">
+            <span>{progressError}</span>
+            <button
+              type="button"
+              onClick={() => setProgressError(null)}
+              aria-label="Đóng thông báo lỗi"
+              className="rounded px-1.5 py-0.5 text-[#B91C1C] hover:bg-[#FEE2E2]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
         {attempt.currentStage === 'part_intro' ? (
           <PartIntroduction
             part={currentPart}
@@ -815,6 +811,7 @@ export default function TestTakingPage() {
                   activeQuestionId={activeQuestionId}
                   singleQuestionId={currentStep?.singleQuestion?.id}
                   answers={attempt.answers}
+                  answersDisabled={listeningAnswersClosed}
                   flaggedQuestionIds={attempt.flaggedQuestionIds}
                   audioGroupState={currentAudioState}
                   mode="exam"
@@ -841,12 +838,12 @@ export default function TestTakingPage() {
         answeredCount={answeredCount}
         flaggedCount={attempt.flaggedQuestionIds.length}
         submitting={submitting}
-        errorMessage={submitError}
+        errorMessage={[submitError, unsavedLabels.length ? `Chưa lưu: ${unsavedLabels.map(item => item.label).join(', ')}.` : null].filter(Boolean).join(' ')}
         onCancel={() => {
           setSubmitError(null)
           setSubmitModalOpen(false)
         }}
-        onConfirmSubmit={handleConfirmSubmit}
+        onConfirmSubmit={() => void finishAttempt(submitReason)}
       />
 
       <ExitExamConfirmModal

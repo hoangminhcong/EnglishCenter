@@ -66,11 +66,4 @@ export const API_ENDPOINTS = {
     logout: '/auth/logout',
     me: '/auth/me',
   },
-  studentPortal: {
-    profileMe: '/students/me/portal-overview',
-    tuitionMe: '/students/me/tuition-overview',
-    submitAssignment: (assignmentId: string) =>
-      `/assignments/${encodeURIComponent(assignmentId)}/submissions`,
-    createSupportRequest: '/support-requests',
-  },
 } as const

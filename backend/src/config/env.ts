@@ -1,8 +1,8 @@
 export const nodeEnv = process.env.NODE_ENV ?? 'development';
+export const localPostgresDataDir = process.env.LOCAL_POSTGRES_DATA_DIR?.trim();
 export const host = process.env.HOST ?? '127.0.0.1';
 export const port = Number(process.env.PORT ?? 3000);
-export const databaseUrl = process.env.DATABASE_URL ?? '';
-export const redisUrl = process.env.REDIS_URL ?? '';
+export const databaseUrl = (nodeEnv === 'test' ? process.env.TEST_DATABASE_URL : process.env.CLIENT_ADMIN_DATABASE_URL) ?? '';
 export const sessionCookieName = process.env.SESSION_COOKIE_NAME ?? 'ec_session_token';
 
 export function mailSettings() {

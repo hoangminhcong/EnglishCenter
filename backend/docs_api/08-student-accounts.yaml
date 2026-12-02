@@ -1,0 +1,48 @@
+openapi: 3.0.3
+info: {title: Tài khoản học viên, version: 1.0.0}
+servers: [{url: /api/v1}]
+paths:
+  /staff/student-accounts:
+    get:
+      summary: Admin xem tài khoản học viên theo ngày tạo mới nhất
+      security: [{cookieAuth: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: q, in: query, schema: {type: string, maxLength: 150}, description: Tìm theo tên hoặc mã học viên hoặc thông tin đăng nhập và liên hệ}
+        - name: status
+          in: query
+          schema: {type: string, enum: [ACTIVE, PENDING_ACTIVATION, LOCKED, DISABLED, PASSWORD_RESET_REQUIRED]}
+      responses:
+        '200':
+          description: data gồm total và pageSize cùng hasMore và items (tối đa 25 học viên)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      total: {type: integer}
+                      pageSize: {type: integer}
+                      hasMore: {type: boolean}
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: {type: string, format: uuid}
+                            username: {type: string}
+                            email: {type: string}
+                            status: {type: string}
+                            fullName: {type: string, nullable: true}
+                            studentCode: {type: string, nullable: true}
+                            phone: {type: string, nullable: true}
+                            createdAt: {type: string, format: date-time}
+                            lastLoginAt: {type: string, format: date-time, nullable: true}
+        '401': {description: Cần đăng nhập}
+        '403': {description: Cần quyền student_accounts.view toàn trung tâm}
+        '422': {description: Bộ lọc hoặc số trang không hợp lệ}
+components:
+  securitySchemes:
+    cookieAuth: {type: apiKey, in: cookie, name: ec_session_token}

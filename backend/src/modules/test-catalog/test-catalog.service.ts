@@ -2,8 +2,10 @@ import { pool, type DbClient } from '../../config/db.ts';
 import { AppError } from '../../shared/errors/app-error.ts';
 import type { ExamOwner } from '../../shared/types/exam-session.ts';
 import * as catalog from './test-catalog.repository.ts';
+import { publicTest } from './test-catalog.schema.ts';
 export type { PublicTest } from './test-catalog.schema.ts';
 
+export function parseTestParts(value: unknown) { return publicTest.shape.parts.parse(value); }
 export function list(db: DbClient = pool) { return catalog.load({}, db); }
 export async function bySlug(slug: string, db: DbClient = pool) {
   const [test] = await catalog.load({ slug }, db);

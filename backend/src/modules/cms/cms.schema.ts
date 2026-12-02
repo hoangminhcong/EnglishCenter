@@ -4,7 +4,7 @@ const text = z.string().trim();
 const slug = text.toLowerCase().max(200).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const http = z.url({ protocol: /^https?$/ }).refine(s => URL.canParse(s) && !new URL(s).username && !new URL(s).password);
 const media = z.union([http, text.regex(/^\/(?!\/)[^\\\s]*$/), text.regex(/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/]+={0,2}$/i)]);
-const base = { id: z.string().min(1).optional(), slug };
+const base = { id: z.string().min(1).optional(), slug: slug.default('') };
 const date = z.iso.date().refine(v => !v.startsWith('0000'));
 const block = z.discriminatedUnion('type', [
   z.object({ id: text.min(1), type: z.literal('heading'), text: text.min(1) }),

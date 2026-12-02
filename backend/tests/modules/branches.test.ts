@@ -65,7 +65,7 @@ test('Branches API shares data between public and staff while enforcing each per
     await db.query(`INSERT INTO branches (id,code,name,short_label,address,district,city,phone,display_order)
       VALUES ($1,$2,'Home','Home','HN','','','0900000000',1)`, [homeId, homeCode]);
     await db.query("INSERT INTO departments (id,code,name) VALUES ($1,$2,'Test')", [departmentId, suffix]);
-    await db.query(`INSERT INTO roles (code,name,portal_type) VALUES ('ADMIN','Admin','STAFF'),('SALES','Sales','STAFF')
+    await db.query(`INSERT INTO roles (code,name,portal_type) VALUES ('ADMIN','Admin','STAFF')
       ON CONFLICT (code) DO NOTHING`);
     await seedRolePermissions(db);
     await db.query(`INSERT INTO user_accounts (id, username, email, password_hash, account_type, provisioning_method)
@@ -140,8 +140,7 @@ test('Branches API shares data between public and staff while enforcing each per
     await t.test('role changes take effect on the existing token and staff cannot supply their own scope', async () => {
       await pool.query("UPDATE user_role_assignments SET scope_type='OWN' WHERE id=$1", [grantId]);
       assert.equal((await request(cms, 'GET', token)).status, 403);
-      await pool.query(`UPDATE user_role_assignments SET role_id=(SELECT id FROM roles WHERE code='SALES'),
-        scope_type='ALL' WHERE id=$1`, [grantId]);
+      await pool.query(`UPDATE user_role_assignments SET is_active=false WHERE id=$1`, [grantId]);
       assert.equal((await request(cms + '?scope=ALL', 'GET', token)).status, 403);
       assert.equal((await request(cms, 'POST', token, { ...input, permissions: ['branches.create'] })).status, 403);
       assert.equal((await request(cms + '/' + code, 'PUT', token, input)).status, 403);

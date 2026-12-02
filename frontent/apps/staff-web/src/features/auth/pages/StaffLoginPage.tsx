@@ -35,7 +35,7 @@ interface LoginErrorBannerState {
 }
 
 export function StaffLoginPage() {
-  useDocumentTitle('Đăng nhập nhân sự')
+  useDocumentTitle('Đăng nhập Admin')
   const { session, isAuthenticated, login, completeFirstLoginPassword } = useStaffAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -172,7 +172,7 @@ export function StaffLoginPage() {
               Cổng Quản trị & Vận hành
             </p>
             <p className="mt-4 text-sm leading-relaxed text-white/95">
-              Không gian làm việc trực tuyến dành cho đội ngũ nhân sự và giảng viên trung tâm.
+              Quản lý nội dung website, lịch khai giảng và thông tin đăng ký tư vấn.
             </p>
           </div>
 

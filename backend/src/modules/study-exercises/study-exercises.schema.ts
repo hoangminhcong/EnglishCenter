@@ -14,7 +14,7 @@ const key = z.object({
   questionId: ref, correctOptionId: text.max(64), explanation: text, audioTranscript: text.optional(), audioTranslation: text.optional(),
 });
 export const exerciseBody = z.object({
-  id: ref.optional(), code: text.toUpperCase().min(1).max(64), slug: studySlug.max(200), category: studyCategory,
+  id: ref.optional(), code: text.toUpperCase().min(1).max(64).default(''), slug: studySlug.max(200).default(''), category: studyCategory,
   topicId: ref, topicSlug: text.optional(), topicTitle: text, title: text.min(1).max(200), subtitle: text.max(255),
   description: text.optional(), level: studyLevel, durationMinutes: z.int32().nonnegative(), instructions: text,
   status: z.enum(['draft', 'published', 'hidden', 'archived']), questions: z.array(question), answerKeys: z.record(ref, key),

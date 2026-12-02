@@ -1,4 +1,3 @@
-import { isValidSlug, slugifyVi } from '@english-center/utils'
 import { STAFF_API_ENDPOINTS } from '@/services/api/endpoints'
 import { StaffApiClientError, staffHttpClient } from '@/services/api/httpClient'
 import type {
@@ -16,40 +15,8 @@ export function validateStudyExerciseForPublish(
   },
 ): string[] {
   const errors: string[] = []
-  const trimmedCode = exercise.code.trim()
-  const trimmedSlug = exercise.slug.trim()
-
-  if (!trimmedCode) errors.push('Thiếu mã bài luyện tập.')
-  if (!trimmedSlug) {
-    errors.push('Thiếu đường dẫn Slug bài luyện tập.')
-  } else if (!isValidSlug(trimmedSlug.toLowerCase())) {
-    errors.push('Đường dẫn Slug bài luyện tập chỉ được chứa a-z, 0-9 và dấu gạch ngang (-).')
-  }
   if (!exercise.title.trim()) errors.push('Thiếu tiêu đề bài luyện tập.')
   if (!exercise.topicId.trim()) errors.push('Chưa chọn chủ đề học tập.')
-
-  if (context?.existingExercises) {
-    if (
-      trimmedCode &&
-      context.existingExercises.some(
-        (other) =>
-          other.id !== exercise.id &&
-          other.code.trim().toUpperCase() === trimmedCode.toUpperCase(),
-      )
-    ) {
-      errors.push(`Mã bài luyện tập "${trimmedCode.toUpperCase()}" đã tồn tại.`)
-    }
-    if (
-      trimmedSlug &&
-      context.existingExercises.some(
-        (other) =>
-          other.id !== exercise.id &&
-          other.slug.trim().toLowerCase() === trimmedSlug.toLowerCase(),
-      )
-    ) {
-      errors.push(`Đường dẫn Slug "${trimmedSlug.toLowerCase()}" đã tồn tại.`)
-    }
-  }
 
   if (context?.topics && exercise.topicId.trim()) {
     const matchedTopic = context.topics.find((t) => t.id === exercise.topicId)
@@ -116,11 +83,9 @@ export const learningApi = {
   async upsertMaterial(
     input: Omit<ManagedMaterialRecord, 'id' | 'updatedAt'> & { id?: string },
   ): Promise<ManagedMaterialRecord> {
-    const normalizedCode = input.code.trim().toUpperCase()
-    const normalizedSlug = slugifyVi(input.slug || input.code)
 
-    if (!normalizedCode || !input.title.trim() || !normalizedSlug || !isValidSlug(normalizedSlug)) {
-      throw new StaffApiClientError('Vui lòng nhập đầy đủ Mã học liệu, Tiêu đề và Slug hợp lệ.', 400)
+    if (!input.title.trim()) {
+      throw new StaffApiClientError('Vui lòng nhập đầy đủ tiêu đề học liệu.', 400)
     }
 
     if (input.accessScope === 'by_course' && !input.courseId?.trim()) {
@@ -141,8 +106,8 @@ export const learningApi = {
 
     const sanitizedPayload = {
       ...input,
-      code: normalizedCode,
-      slug: normalizedSlug,
+      code: undefined,
+      slug: undefined,
       title: input.title.trim(),
     }
 
@@ -184,16 +149,15 @@ export const learningApi = {
     input: Omit<ManagedStudyTopicRecord, 'id'> & { id?: string },
   ): Promise<ManagedStudyTopicRecord> {
     const normalizedTitle = input.title.trim()
-    const normalizedSlug = slugifyVi(input.slug || normalizedTitle)
 
-    if (!normalizedTitle || !normalizedSlug || !isValidSlug(normalizedSlug)) {
-      throw new StaffApiClientError('Vui lòng nhập Tên chủ đề và Slug hợp lệ.', 400)
+    if (!normalizedTitle) {
+      throw new StaffApiClientError('Vui lòng nhập tên chủ đề.', 400)
     }
 
     const payload = {
       ...input,
       title: normalizedTitle,
-      slug: normalizedSlug,
+      slug: undefined,
     }
 
     if (input.id) {
@@ -223,12 +187,10 @@ export const learningApi = {
   async saveSzExercise(
     input: Omit<ManagedStudyExerciseRecord, 'id' | 'updatedAt'> & { id?: string },
   ): Promise<ManagedStudyExerciseRecord> {
-    const normalizedCode = input.code.trim().toUpperCase()
-    const normalizedSlug = slugifyVi(input.slug || input.code)
 
-    if (!normalizedCode || !normalizedSlug || !isValidSlug(normalizedSlug) || !input.title.trim()) {
+    if (!input.title.trim()) {
       throw new StaffApiClientError(
-        'Vui lòng nhập đầy đủ Mã bài tập, Tiêu đề và Đường dẫn Slug.',
+        'Vui lòng nhập đầy đủ tiêu đề bài tập.',
         400,
       )
     }
@@ -238,8 +200,8 @@ export const learningApi = {
 
     const sanitized = {
       ...input,
-      code: normalizedCode,
-      slug: normalizedSlug,
+      code: undefined,
+      slug: undefined,
       title: input.title.trim(),
       description: input.description?.trim() || undefined,
     }
@@ -247,6 +209,7 @@ export const learningApi = {
     if (sanitized.status === 'published') {
       const tempRecord: ManagedStudyExerciseRecord = {
         ...sanitized,
+        code: input.code, slug: input.slug,
         id: input.id ?? 'temp',
         updatedAt: '',
       }

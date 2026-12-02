@@ -29,6 +29,7 @@ import type {
   TuitionPolicyStatus,
   UpsertTuitionPolicyInput,
 } from '@/features/tuition/types/tuition.types'
+import { MoneyField } from '@/shared/components/MoneyField'
 import { PageHeader } from '@/shared/components/PageHeader'
 import { ConfirmDialog } from '@/shared/feedback/ConfirmDialog'
 import { useToast } from '@/shared/feedback/useToast'
@@ -42,6 +43,11 @@ const POLICY_STATUS_META: Record<
   draft: { label: 'Dự thảo', tone: 'info' },
   expired: { label: 'Hết hiệu lực', tone: 'warning' },
   archived: { label: 'Lưu trữ', tone: 'neutral' },
+}
+
+type PolicyForm = Omit<UpsertTuitionPolicyInput, 'listedTuitionVnd' | 'discountFixedVnd'> & {
+  listedTuitionVnd: string
+  discountFixedVnd: string
 }
 
 type PolicySortKey = 'updated_desc' | 'net_asc' | 'net_desc'
@@ -62,14 +68,14 @@ export function TuitionPoliciesPage() {
   const [editorOpen, setEditorOpen] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
-  const [formState, setFormState] = useState<UpsertTuitionPolicyInput>({
+  const [formState, setFormState] = useState<PolicyForm>({
     policyCode: '',
     courseId: '',
     courseName: '',
-    listedTuitionVnd: 0,
+    listedTuitionVnd: '',
     discountProgramName: '',
     discountPercent: 0,
-    discountFixedVnd: 0,
+    discountFixedVnd: '',
     effectiveFrom: todayYmdVn,
     effectiveTo: null,
     status: 'draft',
@@ -95,7 +101,6 @@ export function TuitionPoliciesPage() {
     onSuccess: (saved, vars) => {
       void queryClient.invalidateQueries({ queryKey: ['staff', 'tuition-policies'] })
       void queryClient.invalidateQueries({ queryKey: ['staff', 'dashboard'] })
-      void queryClient.invalidateQueries({ queryKey: ['staff', 'sales'] })
       setEditorOpen(false)
       notify({
         tone: 'success',
@@ -161,10 +166,10 @@ export function TuitionPoliciesPage() {
       policyCode: '',
       courseId: firstCourse?.id ?? '',
       courseName: firstCourse?.name ?? '',
-      listedTuitionVnd: firstCourse?.listedTuitionVnd ?? 0,
+      listedTuitionVnd: String(firstCourse?.listedTuitionVnd || ''),
       discountProgramName: '',
       discountPercent: 0,
-      discountFixedVnd: 0,
+      discountFixedVnd: '',
       effectiveFrom: todayYmdVn,
       effectiveTo: null,
       status: 'draft',
@@ -181,10 +186,10 @@ export function TuitionPoliciesPage() {
       policyCode: policy.policyCode,
       courseId: policy.courseId,
       courseName: policy.courseName,
-      listedTuitionVnd: policy.listedTuitionVnd,
+      listedTuitionVnd: String(policy.listedTuitionVnd || ''),
       discountProgramName: policy.discountProgramName,
       discountPercent: policy.discountPercent,
-      discountFixedVnd: policy.discountFixedVnd,
+      discountFixedVnd: String(policy.discountFixedVnd || ''),
       effectiveFrom: policy.effectiveFrom,
       effectiveTo: policy.effectiveTo,
       status: policy.status,
@@ -194,11 +199,9 @@ export function TuitionPoliciesPage() {
     setEditorOpen(true)
   }
 
-  const previewNet = calculateNetTuition(
-    formState.listedTuitionVnd,
-    formState.discountPercent,
-    formState.discountFixedVnd,
-  )
+  const listedTuitionVnd = Number(formState.listedTuitionVnd)
+  const discountFixedVnd = Number(formState.discountFixedVnd)
+  const previewNet = calculateNetTuition(listedTuitionVnd, formState.discountPercent, discountFixedVnd)
 
   if (isLoading) return <LoadingBlock label="Đang tải chính sách học phí..." />
   if (error) {
@@ -434,10 +437,7 @@ export function TuitionPoliciesPage() {
             <Button
               loading={upsertMutation.isPending}
               onClick={() => {
-                if (!formState.policyCode.trim()) {
-                  setFormError('Vui lòng nhập mã chính sách.')
-                  return
-                }
+
                 if (!formState.courseId.trim()) {
                   setFormError('Vui lòng chọn khóa học áp dụng.')
                   return
@@ -446,7 +446,7 @@ export function TuitionPoliciesPage() {
                   setFormError('Vui lòng chọn ngày bắt đầu hiệu lực.')
                   return
                 }
-                upsertMutation.mutate(formState)
+                upsertMutation.mutate({ ...formState, listedTuitionVnd, discountFixedVnd })
               }}
             >
               Lưu chính sách
@@ -462,15 +462,6 @@ export function TuitionPoliciesPage() {
           )}
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <InputField
-              id="tp-code"
-              label="Mã chính sách *"
-              placeholder="VD: HP-2026-01"
-              value={formState.policyCode}
-              onChange={(e) =>
-                setFormState((prev) => ({ ...prev, policyCode: e.target.value }))
-              }
-            />
             <SelectField
               id="tp-course"
               label="Khóa học áp dụng *"
@@ -485,24 +476,17 @@ export function TuitionPoliciesPage() {
                   ...prev,
                   courseId: cId,
                   courseName: found?.name ?? prev.courseName,
-                  listedTuitionVnd: found?.listedTuitionVnd ?? prev.listedTuitionVnd,
+                  listedTuitionVnd: found ? String(found.listedTuitionVnd || '') : prev.listedTuitionVnd,
                 }))
               }}
               options={courses.map((c) => ({ value: c.id, label: c.name }))}
             />
-            <InputField
+            <MoneyField
               id="tp-listed"
               label="Học phí niêm yết (VNĐ) *"
-              type="number"
-              min={1}
               step={100000}
               value={formState.listedTuitionVnd}
-              onChange={(e) =>
-                setFormState((prev) => ({
-                  ...prev,
-                  listedTuitionVnd: Math.max(0, Number(e.target.value) || 0),
-                }))
-              }
+              onChange={value => setFormState(prev => ({ ...prev, listedTuitionVnd: value }))}
             />
             <InputField
               id="tp-prog"
@@ -526,19 +510,12 @@ export function TuitionPoliciesPage() {
                 }))
               }
             />
-            <InputField
+            <MoneyField
               id="tp-fix"
               label="Giảm trừ trực tiếp thêm (VNĐ)"
-              type="number"
-              min={0}
               step={50000}
               value={formState.discountFixedVnd}
-              onChange={(e) =>
-                setFormState((prev) => ({
-                  ...prev,
-                  discountFixedVnd: Math.max(0, Number(e.target.value) || 0),
-                }))
-              }
+              onChange={value => setFormState(prev => ({ ...prev, discountFixedVnd: value }))}
             />
             <InputField
               id="tp-from"

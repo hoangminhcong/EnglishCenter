@@ -8,8 +8,6 @@ export interface ActualTrainingClassRecord {
   branchId: string
   branchName: string
   studyMode: 'Offline' | 'Online'
-  teacherName: string
-  teacherCode: string
   roomLabel: string
   scheduleDays: string
   timeSlot: string
@@ -19,8 +17,6 @@ export interface ActualTrainingClassRecord {
   totalSessions: number
   enrolledCount: number
   maxCapacity: number
-  attendanceRatePercent: number
-  homeworkCompletionPercent: number
   status: ActualClassStatus
 }
 

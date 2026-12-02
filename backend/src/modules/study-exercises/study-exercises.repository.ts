@@ -1,10 +1,10 @@
 import { pool, type DbClient } from '../../config/db.ts';
-import { academicParams } from '../../shared/types/academic-access.ts';
-import { scopedRecords, type SalesAccess, type SalesOwner } from '../../shared/types/sales-access.ts';
+import { contentParams } from '../../shared/types/content-access.ts';
+import { scopedRecords, type ContentAccess, type ContentOwner } from '../../shared/types/content-access.ts';
 import { publicQuestion, type Exercise, type Submission, type Review } from './study-exercises.schema.ts';
 
 type Stored = Exercise & { id: string; updatedAt: string };
-type ExerciseRow = SalesOwner & { id: string; topic_id: string; status: string };
+type ExerciseRow = ContentOwner & { id: string; topic_id: string; status: string };
 type Grade = { reviews: Record<string, Review>; totalQuestions: number; answeredCount: number; correctCount: number; scoreTen: number; accuracyPercent: number };
 
 const questionRef = 'coalesce(q.client_id,q.id::text)';
@@ -37,13 +37,13 @@ const managedQuestions = `CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(jsonb_st
   FROM study_zone_questions q LEFT JOIN study_zone_answer_keys k ON k.question_id=q.id AND k.is_active
   WHERE q.exercise_id=e.id AND q.is_active) questions`;
 
-export async function list(access: SalesAccess, db: DbClient = pool) {
+export async function list(access: ContentAccess, db: DbClient = pool) {
   const { rows } = await db.query<{ data: Stored }>(`SELECT ${managedData} AS data FROM study_exercise_records e
-    ${managedQuestions} WHERE ${scopedRecords} ORDER BY e.updated_at DESC,e.id`, academicParams(access));
+    ${managedQuestions} WHERE ${scopedRecords} ORDER BY e.updated_at DESC,e.id`, contentParams(access));
   return rows.map(r => r.data);
 }
 export async function detail(id: string, db: DbClient = pool) {
-  return (await db.query<SalesOwner & { data: Stored }>(`SELECT owner_id,department_id,branch_id,${managedData} AS data
+  return (await db.query<ContentOwner & { data: Stored }>(`SELECT owner_id,department_id,branch_id,${managedData} AS data
     FROM study_exercise_records e ${managedQuestions} WHERE id::text=$1`, [id])).rows[0];
 }
 export async function lockExercise(id: string, db: DbClient = pool) {

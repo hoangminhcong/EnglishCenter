@@ -361,7 +361,6 @@ components:
       - email
       - address
       - workingHours
-      - id
       - shortLabel
       - studyMode
       - city
@@ -401,7 +400,6 @@ components:
       - email
       - address
       - workingHours
-      - id
       - shortLabel
       - studyMode
       - city

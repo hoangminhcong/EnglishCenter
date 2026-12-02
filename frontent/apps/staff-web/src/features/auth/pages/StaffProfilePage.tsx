@@ -331,7 +331,7 @@ export function StaffProfilePage() {
             </section>
           </div>
 
-          {/* Cột phải: Hồ sơ nhân sự / Giảng viên & Cập nhật SĐT */}
+          {/* Cột phải: Hồ sơ Admin & Cập nhật SĐT */}
           <div className="space-y-6 lg:col-span-7">
             <section className="rounded-2xl border border-[#DCEAF3] bg-white p-5 shadow-2xs">
               <div className="flex items-center gap-2 border-b border-[#EEF4F8] pb-3">
@@ -355,7 +355,7 @@ export function StaffProfilePage() {
                     Loại hồ sơ
                   </span>
                   <p className="mt-1 text-sm font-bold text-[#243B53]">
-                    {employee.profileType === 'TEACHER' ? 'Giảng viên' : 'Nhân viên vận hành'}
+                    Quản trị viên
                   </p>
                 </div>
                 <div className="rounded-xl border border-[#EEF4F8] bg-[#F8FBFD] p-3">
@@ -388,40 +388,7 @@ export function StaffProfilePage() {
                 </div>
               </div>
 
-              {employee.profileType === 'TEACHER' && (
-                <div className="mt-4 rounded-xl border border-[#BAE6FD] bg-[#F5FAFE] p-4 text-xs">
-                  <p className="font-extrabold uppercase tracking-wide text-[#2878B8]">
-                    Thông tin chuyên môn Giảng viên TOEIC
-                  </p>
-                  <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <span className="text-[#64748B]">Điểm TOEIC xác minh:</span>{' '}
-                      <strong className="text-[#243B53]">
-                        {employee.verifiedToeicScore !== undefined
-                          ? `${employee.verifiedToeicScore}/990`
-                          : 'Chưa cập nhật'}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[#64748B]">Lớp đang phụ trách:</span>{' '}
-                      <strong className="text-[#2878B8]">
-                        {employee.assignedClassCodes && employee.assignedClassCodes.length > 0
-                          ? employee.assignedClassCodes.join(', ')
-                          : 'Chưa phân công'}
-                      </strong>
-                    </div>
-                  </div>
-                  {employee.specializations && employee.specializations.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {employee.specializations.map((spec) => (
-                        <Badge key={spec} tone="info">
-                          {spec}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+
             </section>
 
             {/* Cập nhật thông tin liên hệ cá nhân */}

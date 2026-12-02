@@ -9,6 +9,7 @@ interface QuestionNavigatorProps {
   activeParts: TestPart[]
   currentPartNumber: ToeicPartNumber
   currentGroupId?: string
+  singleListeningQuestionId?: string
   currentStage?: 'part_intro' | 'questions'
   activeQuestionId?: string
   answers: Record<string, string>
@@ -37,6 +38,7 @@ export default function QuestionNavigator({
   activeParts,
   currentPartNumber,
   currentGroupId,
+  singleListeningQuestionId,
   currentStage = 'questions',
   activeQuestionId,
   answers,
@@ -93,7 +95,8 @@ export default function QuestionNavigator({
                   currentStage === 'questions' &&
                   part.partNumber === currentPartNumber &&
                   Boolean(currentGroupId) &&
-                  group.id === currentGroupId
+                  group.id === currentGroupId &&
+                  (!singleListeningQuestionId || question.id === singleListeningQuestionId)
 
                 const isListeningNavigationBlocked =
                   mode === 'exam' &&

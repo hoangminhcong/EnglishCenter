@@ -34,6 +34,7 @@ export const authSessionStore = {
 }
 
 registerClientUnauthorizedHandler(() => {
+  if (!currentUser) return
   setCurrentUser(null)
   queryClient.clear()
 })
@@ -82,7 +83,7 @@ function mapMeToClientAuthUser(me: UnifiedAuthMeResponseDto): AuthUser | null {
     accountType: 'STUDENT',
     portal: 'CLIENT',
     accountStatus: me.user.status,
-    defaultLandingRoute: me.defaultLandingRoute || '/student/dashboard',
+    defaultLandingRoute: me.defaultLandingRoute || '/',
     avatarUrl: me.user.avatarUrl,
     createdAt: me.user.createdAt,
   }

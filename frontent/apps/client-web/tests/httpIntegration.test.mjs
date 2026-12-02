@@ -2,6 +2,22 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { courseApi } from '../src/features/courses/api/courseApi.ts'
 import { attemptApi } from '../src/features/test-online/api/attemptApi.ts'
+import { authService } from '../src/features/auth/services/authService.ts'
+import { queryClient } from '../src/services/api/queryClient.ts'
+import { CLIENT_QUERY_KEYS } from '../src/services/api/queryKeys.ts'
+
+test('checking guest login on tab focus preserves the guest exam session', async (t) => {
+  const key = CLIENT_QUERY_KEYS.testOnline.attemptSession('guest', 'attempt-id')
+  const session = { attempt: { id: 'attempt-id' }, test: { id: 'test-id' } }
+  queryClient.setQueryData(key, session)
+  t.mock.method(globalThis, 'fetch', async () => Response.json({}, { status: 401 }))
+  try {
+    await authService.restoreSession()
+    assert.deepEqual(queryClient.getQueryData(key), session)
+  } finally {
+    queryClient.clear()
+  }
+})
 
 test('public courses preserve an empty catalog and surface a server outage', async (t) => {
   let status = 200

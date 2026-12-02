@@ -1,42 +1,9 @@
-# English Center – Monorepo System
+# Giao diện English Center
 
-Hệ thống phần mềm đào tạo và luyện thi TOEIC **English Center**, tổ chức theo kiến trúc **npm Workspaces Monorepo** gồm 2 ứng dụng Frontend độc lập, 4 gói dùng chung và backend **Node.js (Express) + PostgreSQL** trong thư mục `../backend`.
+[Hướng dẫn chạy Client và Admin](../README.md)
 
----
+- `apps/client-web` phục vụ khách và học viên. Sau khi đăng nhập, học viên có thể xem lịch sử làm bài và đổi mật khẩu.
+- `apps/staff-web` là cổng Admin. Mục **Đăng ký tư vấn** nhận dữ liệu từ form Client. Mục **Tạo lịch khai giảng** quản lý các lớp hiển thị trong lịch công khai.
+- `packages/contracts`, `packages/api-client`, `packages/ui` và `packages/utils` chứa kiểu dữ liệu, HTTP client, thành phần giao diện và tiện ích dùng chung.
 
-## 1. Cấu trúc Monorepo
-
-- **`apps/client-web`** (`http://localhost:5173`): Website công khai, Đăng ký tư vấn, Cổng học viên (`Student Portal`), Kho tự luyện (`Study Zone`) và Hệ thống thi trực tuyến (`Test Online TOEIC`).
-- **`apps/staff-web`** (`http://localhost:5174`): Cổng quản trị & vận hành nội bộ cho 5 vai trò cố định (`ADMIN`, `SALES`, `ACCOUNTANT`, `ACADEMIC`, `TEACHER`) với cơ chế Fixed RBAC tách biệt hoàn toàn khỏi Student Authorization.
-- **`packages/api-client`**: HTTP Client dùng chung (`fetch`, timeout, abort, chuẩn hóa lỗi HTTP & `ApiEnvelope<T>`).
-- **`packages/contracts`**: Hợp đồng dữ liệu chuẩn (`openapi/openapi.yaml`, Domain DTOs & RBAC codes).
-- **`packages/ui`**: Bộ UI primitives dùng chung (`Button`, `Badge`, `InputField`, `SelectField`, `Modal`, `Pagination`, `StateViews`, `DataTable*`).
-- **`packages/utils`**: Các hàm tiện ích thuần túy (ngày giờ chuẩn `Asia/Ho_Chi_Minh`, tiền tệ `VND`, `slugifyVi`, bảo mật URL `safeUrl`, `validators`).
-
----
-
-## 2. Chế độ Dữ liệu & Kết nối Backend
-
-- Dữ liệu mẫu kiểm thử (`Test Fixtures`) được tách riêng hoàn toàn trong thư mục `tests/fixtures/` của từng ứng dụng và chỉ nạp khi chạy bộ kiểm thử tự động (`npm test`).
-- Hai ứng dụng gọi REST API bằng cookie HttpOnly. Dev mặc định dùng cổng 3000 trên cùng hostname, production dùng `/api/v1` qua reverse proxy. Đặt `VITE_API_BASE_URL` để đổi địa chỉ. Xem [kết quả tích hợp](docs/backend/FULLSTACK_INTEGRATION.md).
-
----
-
-## 3. Lệnh phát triển & Kiểm tra chất lượng
-
-```bash
-npm ci                  # Cài đặt dependencies toàn Monorepo
-npm run dev:client      # Chạy Client Web tại http://localhost:5173
-npm run dev:staff       # Chạy Staff Web tại http://localhost:5174
-
-npm run typecheck       # Kiểm tra kiểu TypeScript toàn dự án
-npm run lint            # Kiểm tra Oxlint toàn dự án (src + tests)
-npm test                # Chạy kiểm thử tự động cả Client Web và Staff Web
-npm run build           # Đóng gói Production cả hai ứng dụng
-```
-
----
-
-## 4. Tài liệu kỹ thuật
-
-Xem mục lục đầy đủ tại [`docs/README.md`](./docs/README.md).
+Dùng các biến `VITE_API_BASE_URL`, `VITE_CLIENT_APP_URL`, `VITE_STAFF_APP_URL` theo môi trường. Bản build mặc định gọi `/api/v1` trên cùng origin.

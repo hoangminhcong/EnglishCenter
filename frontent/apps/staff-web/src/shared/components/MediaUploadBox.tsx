@@ -15,6 +15,7 @@ export interface MediaUploadBoxProps {
   onChange: (next: MediaRef | null) => void
   disabled?: boolean
   persistImage?: boolean
+  onImageSaveBlockedChange?: (blocked: boolean) => void
   urlOnly?: boolean
 }
 
@@ -31,6 +32,7 @@ export function MediaUploadBox({
   onChange,
   disabled = false,
   persistImage = false,
+  onImageSaveBlockedChange,
   urlOnly = false,
 }: MediaUploadBoxProps) {
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -59,6 +61,7 @@ export function MediaUploadBox({
     revokePreviousBlobIfNeeded()
     seqRef.current += 1
     if (persistImage && kind === 'image') {
+      onImageSaveBlockedChange?.(true)
       e.target.value = ''
       if (!ACCEPT_MAP.image.split(',').includes(file.type) || file.size > 700 * 1024) {
         setUrlError('Chọn ảnh PNG, JPEG, WebP hoặc GIF tối đa 700 KiB, hoặc gắn URL ảnh.')
@@ -70,6 +73,7 @@ export function MediaUploadBox({
         if (picked !== seqRef.current || typeof reader.result !== 'string') return
         onChange({ id: `media-image-${picked}`, kind, fileName: file.name, mimeType: file.type,
           sizeBytes: file.size, url: reader.result, status: 'ready' })
+        onImageSaveBlockedChange?.(false)
         setUrlError(null)
       }
       reader.onerror = () => { if (picked === seqRef.current) setUrlError('Không đọc được tệp ảnh.') }
@@ -120,6 +124,7 @@ export function MediaUploadBox({
       url: safe,
       status: 'ready',
     })
+    onImageSaveBlockedChange?.(false)
     setExternalUrl('')
     setUrlError(null)
   }
@@ -179,6 +184,8 @@ export function MediaUploadBox({
                     seqRef.current += 1
                     revokePreviousBlobIfNeeded()
                     onChange(null)
+                    setUrlError(null)
+                    onImageSaveBlockedChange?.(false)
                   }}
                   aria-label="Xóa tệp đính kèm"
                 >
@@ -225,7 +232,7 @@ export function MediaUploadBox({
                 value={externalUrl}
                 onChange={(e) => {
                   setExternalUrl(e.target.value)
-                  setUrlError(null)
+                  if (!onImageSaveBlockedChange) setUrlError(null)
                 }}
                 placeholder={urlOnly ? 'Dán liên kết tới tệp học liệu' : 'Hoặc dán URL https://...'}
                 className="w-full rounded-lg border border-[#DCEAF3] bg-white py-1.5 pr-3 pl-8 text-xs text-[#243B53] outline-none focus:border-[#75BDEB]"
@@ -242,7 +249,11 @@ export function MediaUploadBox({
           </div>
         </div>
       )}
-      {urlError && <p className="text-xs font-medium text-[#B93A2E]">{urlError}</p>}
+      {persistImage && <p className="mt-2 text-xs text-[#64748B]">PNG, JPEG, WebP hoặc GIF, tối đa 700 KiB.</p>}
+      {urlError && <p className="text-xs font-medium text-[#B93A2E]">{urlError} {onImageSaveBlockedChange && <button type="button" className="underline" onClick={() => {
+        setUrlError(null)
+        onImageSaveBlockedChange(false)
+      }}>Bỏ qua</button>}</p>}
 
       <input
         ref={inputRef}

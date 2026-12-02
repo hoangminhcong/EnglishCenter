@@ -67,7 +67,7 @@ test('TOEIC configuration API and historical scoring', { skip: !hasDb && 'Set TE
   const branchId = randomUUID();
   const courseId = randomUUID();
   await pool.query(`INSERT INTO roles (code,name,portal_type)
-    VALUES ('ADMIN','Admin','STAFF'), ('SALES','Sales','STAFF'), ('TEACHER','Teacher','STAFF'), ('ACCOUNTANT','Accountant','STAFF')`);
+    VALUES ('ADMIN','Admin','STAFF')`);
   await seedRolePermissions(pool);
   await pool.query(`INSERT INTO branches (id,code,name,short_label,address,district,city,phone)
     VALUES ($1,'home','Home','Home','HCM','','','0900000000')`, [branchId]);
@@ -82,6 +82,13 @@ test('TOEIC configuration API and historical scoring', { skip: !hasDb && 'Set TE
   const login = await request('/auth/login', 'POST', { identifier: 'config.tester', password });
   assert.equal(login.status, 200);
   const api = (suffix: string, method = 'GET', body?: object) => request(path + suffix, method, body, login.data.accessToken);
+  const starterMilestones = (await api('/milestones')).data;
+  const starterOptions = (await api('/lookup')).data.milestones;
+  await t.test('new catalogs expose the course outcome targets as active choices', () => {
+    assert.deepEqual(starterMilestones.map((m: { label: string }) => m.label), ['350+ TOEIC','450+ TOEIC','700+ TOEIC']);
+    assert.deepEqual(starterOptions.map((m: { minScore: number }) => m.minScore), [350,450,700]);
+    assert.ok(starterMilestones.every((m: { isActive: boolean; maxScore: number }) => m.isActive && m.maxScore === 990));
+  });
   const scale = { versionCode: 'lr-1', name: 'Listening & Reading', effectiveFrom: '2026-01-01', effectiveTo: null,
     listeningMin: 5, listeningMax: 495, readingMin: 5, readingMax: 495, totalMin: 10, totalMax: 990,
     speakingMin: 0, speakingMax: 200, writingMin: 0, writingMax: 200, verifiedSource: 'Test reference', changeReason: '' };
@@ -169,7 +176,7 @@ test('TOEIC configuration API and historical scoring', { skip: !hasDb && 'Set TE
     assert.equal((await api(detail, 'PUT', { ...milestone, id: 'missing' })).status, 400);
     assert.equal((await api(detail, 'PUT', { ...milestone, maxScore: 500 })).status, 422);
     assert.equal((await api(detail, 'PUT', { ...milestone, linkedCourseIds: ['missing'] })).status, 404);
-    assert.deepEqual((await api('/milestones')).data, [first.data]);
+    assert.deepEqual((await api('/milestones')).data, [first.data, ...starterMilestones]);
     const updated = await api(detail, 'PUT', { ...milestone, id, minScore: 650,
       applicabilityScope: 'new_courses_only', linkedCourseIds: [], isActive: false });
     assert.equal(updated.status, 200);
@@ -182,18 +189,18 @@ test('TOEIC configuration API and historical scoring', { skip: !hasDb && 'Set TE
     assert.deepEqual(history.rows[0].definition.linkedCourseIds, [courseId]);
     assert.equal(history.rows[0].definition.minScore, 600);
     assert.equal((await pool.query('SELECT milestone_id FROM course_catalogs WHERE id=$1', [courseId])).rows[0].milestone_id, null);
-    assert.deepEqual((await api('/lookup')).data.milestones, []);
+    assert.deepEqual((await api('/lookup')).data.milestones, starterOptions);
     assert.equal((await api(detail, 'PUT', milestone)).status, 200);
   });
 
-  await t.test('Sales and Teacher read active options and only global administrators can manage or activate versions', async () => {
+  await t.test('Scoped administrators read active options and only global administrators can manage or activate versions', async () => {
     await pool.query(`DELETE FROM role_permissions WHERE role_id=(SELECT id FROM roles WHERE code='ADMIN')
       AND permission_id=(SELECT id FROM permissions WHERE code='toeic_config.activate')`);
     assert.equal((await api('/conversions', 'POST', { ...table, versionCode: 'denied', status: 'active' })).status, 403);
     assert.equal((await api('/scales/' + scaleId + '/activate', 'POST')).status, 403);
     assert.equal((await api('/conversions', 'POST', { ...table, versionCode: 'draft-ok' })).status, 201);
     for (const [role, scope, lookupStatus] of [
-      ['ADMIN', 'BRANCH', 200], ['SALES', 'OWN', 200], ['TEACHER', 'OWN', 200], ['ACCOUNTANT', 'ALL', 403],
+      ['ADMIN', 'BRANCH', 200], ['ADMIN', 'OWN', 200],
     ] as const) {
       await pool.query(`UPDATE user_role_assignments SET role_id=(SELECT id FROM roles WHERE code=$1), scope_type=$2 WHERE user_id=$3`,
         [role, scope, userId]);
@@ -204,7 +211,7 @@ test('TOEIC configuration API and historical scoring', { skip: !hasDb && 'Set TE
       if (options.status === 200) {
         assert.equal(options.data.scales.length, 1);
         assert.equal(options.data.scales[0].id, scaleId);
-        assert.deepEqual(options.data.milestones.map((m: {code: string}) => m.code), ['MS600']);
+        assert.deepEqual(options.data.milestones.map((m: {code: string}) => m.code), [...starterOptions.map((m: {code: string}) => m.code), 'MS600']);
         assert.ok(!('verifiedSource' in options.data.scales[0]));
       }
     }

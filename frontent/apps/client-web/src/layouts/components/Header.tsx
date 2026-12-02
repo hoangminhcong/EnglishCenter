@@ -36,11 +36,11 @@ export default function Header() {
 
       <header className="ec-font sticky top-0 z-40 w-full bg-[var(--ec-main)] shadow-md">
         <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-4 px-4 lg:px-6 xl:gap-6">
-          <Link to="/" className="flex shrink-0 select-none flex-col pr-1">
-            <span className="whitespace-nowrap text-xl font-extrabold uppercase tracking-tight text-white ec-shadow-text sm:text-2xl">
+          <Link to="/" className="flex min-w-0 select-none flex-col pr-1 sm:shrink-0">
+            <span className="truncate text-base font-extrabold uppercase tracking-tight text-white ec-shadow-text sm:text-2xl">
               <span className="font-black text-[var(--ec-orange)]">E</span>NGLISH CENTER
             </span>
-            <span className="-mt-1 whitespace-nowrap text-[9px] font-bold uppercase tracking-wider text-white">
+            <span className="-mt-1 truncate text-[9px] font-bold uppercase tracking-wider text-white">
               {centerInfo?.slogan}
             </span>
           </Link>

@@ -8,7 +8,7 @@ import * as controller from './tuition.controller.ts';
 export const tuitionRouter = Router();
 tuitionRouter.use(requireAuth);
 tuitionRouter.get('/', requireGlobalPermission('tuition.view'), controller.listManaged);
-tuitionRouter.get('/lookup', requireAnyPermission('tuition.view', 'sales.courses.view', 'finance.receivables.view'),
+tuitionRouter.get('/lookup', requireAnyPermission('tuition.view', 'courses.view'),
   controller.listEffective);
 tuitionRouter.post('/', requireGlobalPermission('tuition.create'), validateBody(policyBody), controller.save);
 tuitionRouter.put('/:id', requireGlobalPermission('tuition.update'), validateBody(policyBody), controller.save);

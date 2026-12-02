@@ -4,7 +4,9 @@ import type { ScoreConversionTableVersion, ToeicMilestoneRecord, ToeicScoreScale
 
 export const toeicConfigApi = {
   async lookup(): Promise<{
-    scales: Pick<ToeicScoreScaleVersion, 'id' | 'versionCode' | 'name' | 'totalMin' | 'totalMax' | 'status'>[]
+    scales: (Pick<ToeicScoreScaleVersion, 'id' | 'versionCode' | 'name' | 'totalMin' | 'totalMax' | 'status'> & {
+      publicationReady: boolean
+    })[]
     milestones: Pick<ToeicMilestoneRecord, 'id' | 'code' | 'label' | 'minScore' | 'maxScore'>[]
   }> {
     return staffHttpClient.get(STAFF_API_ENDPOINTS.toeicConfig.lookup)
@@ -17,8 +19,8 @@ export const toeicConfigApi = {
   async createDraftScale(
     input: Omit<ToeicScoreScaleVersion, 'id' | 'status' | 'updatedAt'>,
   ): Promise<ToeicScoreScaleVersion> {
-    if (!input.versionCode.trim() || !input.name.trim()) {
-      throw new StaffApiClientError('Vui lòng nhập Mã phiên bản và Tên phiên bản thang điểm.', 400)
+    if (!input.name.trim()) {
+      throw new StaffApiClientError('Vui lòng nhập tên phiên bản thang điểm.', 400)
     }
     if (!input.verifiedSource.trim()) {
       throw new StaffApiClientError(
@@ -27,10 +29,9 @@ export const toeicConfigApi = {
       )
     }
 
-    const normalizedCode = input.versionCode.trim().toUpperCase()
     return staffHttpClient.post<ToeicScoreScaleVersion>(STAFF_API_ENDPOINTS.toeicConfig.scales, {
       ...input,
-      versionCode: normalizedCode,
+      versionCode: undefined,
     })
   },
 
@@ -49,9 +50,8 @@ export const toeicConfigApi = {
   async registerVerifiedConversionTable(
     input: Omit<ScoreConversionTableVersion, 'id'>,
   ): Promise<ScoreConversionTableVersion> {
-    const normalizedCode = input.versionCode.trim().toUpperCase()
-    if (!normalizedCode || !input.title.trim()) {
-      throw new StaffApiClientError('Vui lòng nhập Mã bảng quy đổi và Tiêu đề.', 400)
+    if (!input.title.trim()) {
+      throw new StaffApiClientError('Vui lòng nhập tiêu đề bảng quy đổi.', 400)
     }
     if (!input.verifiedSourceUrlOrCitation.trim()) {
       throw new StaffApiClientError(
@@ -87,7 +87,7 @@ export const toeicConfigApi = {
 
     const payload = {
       ...input,
-      versionCode: normalizedCode,
+      versionCode: undefined,
       title: input.title.trim(),
     }
 
@@ -110,9 +110,8 @@ export const toeicConfigApi = {
   async upsertMilestone(
     input: Omit<ToeicMilestoneRecord, 'id' | 'updatedAt'> & { id?: string },
   ): Promise<ToeicMilestoneRecord> {
-    const normalizedCode = input.code.trim().toUpperCase()
-    if (!normalizedCode || !input.label.trim()) {
-      throw new StaffApiClientError('Vui lòng nhập Mã mốc và Nhãn mốc mục tiêu.', 400)
+    if (!input.label.trim()) {
+      throw new StaffApiClientError('Vui lòng nhập nhãn mốc mục tiêu.', 400)
     }
     if (input.maxScore < input.minScore) {
       throw new StaffApiClientError('Điểm tối đa phải lớn hơn hoặc bằng điểm tối thiểu.', 400)
@@ -120,7 +119,7 @@ export const toeicConfigApi = {
 
     const sanitized = {
       ...input,
-      code: normalizedCode,
+      code: undefined,
       label: input.label.trim(),
     }
 

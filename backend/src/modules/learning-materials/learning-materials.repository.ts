@@ -1,15 +1,15 @@
 import { pool, type DbClient } from '../../config/db.ts';
-import { academicParams } from '../../shared/types/academic-access.ts';
-import { scopedRecords, type SalesAccess, type SalesOwner } from '../../shared/types/sales-access.ts';
+import { contentParams } from '../../shared/types/content-access.ts';
+import { scopedRecords, type ContentAccess, type ContentOwner } from '../../shared/types/content-access.ts';
 import type { Material } from './learning-materials.schema.ts';
 
-type MaterialRow = SalesOwner & {
+type MaterialRow = ContentOwner & {
   author_branch_id: string | null;
   data: Material & { id: string; updatedAt: string };
 };
-export async function list(access: SalesAccess, db: DbClient = pool) {
+export async function list(access: ContentAccess, db: DbClient = pool) {
   const { rows } = await db.query<MaterialRow>(`SELECT data FROM learning_material_records WHERE ${scopedRecords}
-    ORDER BY updated_at DESC,id`, academicParams(access));
+    ORDER BY updated_at DESC,id`, contentParams(access));
   return rows.map(row => row.data);
 }
 export async function find(id: string, db: DbClient = pool) {
@@ -20,7 +20,7 @@ export async function lock(id: string, db: DbClient = pool) {
   return find(id, db);
 }
 export async function author(userId: string, db: DbClient = pool) {
-  return (await db.query<SalesOwner>(`SELECT user_id AS owner_id,department_id,branch_id FROM employee_profiles
+  return (await db.query<ContentOwner>(`SELECT user_id AS owner_id,department_id,branch_id FROM employee_profiles
     WHERE user_id=$1 AND is_active AND deleted_at IS NULL`, [userId])).rows[0];
 }
 export async function course(id: string, keepExisting: boolean, db: DbClient = pool) {
@@ -28,8 +28,8 @@ export async function course(id: string, keepExisting: boolean, db: DbClient = p
     ($2::boolean OR (is_active AND deleted_at IS NULL AND status IN ('ACTIVE','PAUSED'))) FOR SHARE`, [id, keepExisting])).rows[0];
 }
 export async function targetClass(id: string, keepExisting: boolean, db: DbClient = pool) {
-  return (await db.query<SalesOwner & { id: string }>(`SELECT c.id,c.branch_id,t.user_id AS owner_id,t.department_id
-    FROM classes c LEFT JOIN employee_profiles t ON t.id=c.teacher_id WHERE c.id::text=$1
+  return (await db.query<ContentOwner & { id: string }>(`SELECT c.id,c.branch_id,NULL::uuid AS owner_id,NULL::uuid AS department_id
+    FROM classes c WHERE c.id::text=$1
     AND ($2::boolean OR (c.is_active AND c.deleted_at IS NULL AND c.status<>'CANCELLED')) FOR SHARE OF c`,
     [id, keepExisting])).rows[0];
 }

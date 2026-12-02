@@ -12,7 +12,7 @@ import * as userService from '../user/user.service.js';
 import type { UserIdentityRecord, ScopeType } from '../user/user.service.ts';
 import { STAFF_ROLE_DEFAULTS } from '../../shared/constants/roles.ts';
 import * as authRepository from './auth.repository.js';
-import { sendPasswordLink } from '../mail/mail.service.ts';
+import { sendPasswordResetLink } from '../mail/mail.service.ts';
 import { logger } from '../../config/logger.ts';
 import type {
   AuthenticatedClientSessionDto,
@@ -26,7 +26,7 @@ import type {
 
 const REMEMBER_ME_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const SHORT_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_STUDENT_LANDING_ROUTE = '/student/dashboard';
+const DEFAULT_STUDENT_LANDING_ROUTE = '/';
 
 type RequestMeta = { ipAddress?: string; userAgent?: string };
 const scopeRank: Record<ScopeType, number> = { OWN: 1, TEAM: 2, BRANCH: 3, ALL: 4 };
@@ -77,20 +77,17 @@ export function buildClientSessionDto(
 
 export async function getStaffBundle(userId: string, db: DbClient = pool) {
   const profile = await userService.getStaffProfile(userId, db);
-  const grants = await userService.getStaffGrants(userId, db);
+  const grants = (await userService.getStaffGrants(userId, db)).filter(grant => grant.role === 'ADMIN');
   const role = grants[0]?.role;
   if (!profile || !role) throw AppError.forbidden('Tài khoản chưa có hồ sơ hoặc vai trò nhân sự hoạt động.');
   const { account, employee } = profile;
   const scopes: Record<string, { type: ScopeType; scopeIds: string[] }> = {};
   for (const grant of grants) {
     if (!grant.permission) continue;
-    // Sales selects shared offerings while its customer records retain the assigned scope.
-    const sharedCatalog = grant.role === 'SALES' && grant.type === 'OWN' &&
-      ['sales.courses.view', 'sales.classes.view'].includes(grant.permission);
-    const effectiveType = sharedCatalog ? 'ALL' : grant.type;
+    const effectiveType = grant.type;
     const current = scopes[grant.permission];
     if (!current || scopeRank[effectiveType] > scopeRank[current.type]) {
-      scopes[grant.permission] = { type: effectiveType, scopeIds: sharedCatalog ? [] : grant.scopeIds };
+      scopes[grant.permission] = { type: effectiveType, scopeIds: grant.scopeIds };
     } else if (current.type === effectiveType) {
       current.scopeIds = [...new Set([...current.scopeIds, ...grant.scopeIds])];
     }
@@ -179,10 +176,6 @@ export async function login(input: LoginBody, portal: 'CLIENT' | 'STAFF', meta: 
   }, db);
 }
 
-export function loginStudentPortal(input: LoginBody, meta: RequestMeta = {}) {
-  return login(input, 'CLIENT', meta);
-}
-
 export async function registerStudentPortal(
   input: RegisterStudentBody,
   db: DbClient = pool,
@@ -238,7 +231,7 @@ export async function verifyAccessToken(rawToken: string): Promise<Authenticated
     ...(identity.avatarUrl ? { avatarUrl: identity.avatarUrl } : {}),
     accountType: identity.accountType,
     status: identity.status,
-    role: staffSession?.role ?? identity.role,
+    role: staffSession?.role ?? 'STUDENT',
     staffSession,
     createdAt: identity.createdAt,
     lastLoginAt: identity.lastLoginAt,
@@ -342,24 +335,10 @@ export async function resetPassword(input: ResetPassword, db: DbClient = pool) {
   }, db);
 }
 
-export async function sendStaffInvite(userId: string, recipient: string, db: DbClient = pool) {
-  const token = 'invite.' + generateOpaqueToken();
-  await inTransaction(async client => {
-    await authRepository.revokeCredentials(userId, null, client);
-    await authRepository.insertSession({ userId, tokenHash: hashToken(token), type: 'INVITE',
-      expiresAt: new Date(Date.now() + 24 * 60 * 60_000) }, client);
-    await sendPasswordLink(recipient, token, 'invite');
-  }, db);
-}
-
-export function revokeAccountSessions(userId: string, db: DbClient = pool) {
-  return authRepository.revokeCredentials(userId, null, db);
-}
-
 export async function forgotPassword(email: string) {
   // Keep account existence private, including during a mail transport outage.
   try {
-    await requestStudentPasswordReset(email, (recipient, token) => sendPasswordLink(recipient, token, 'reset'));
+    await requestStudentPasswordReset(email, sendPasswordResetLink);
   } catch {
     logger.error('Failed to process student password recovery');
   }

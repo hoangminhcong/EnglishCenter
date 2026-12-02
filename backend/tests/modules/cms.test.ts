@@ -1,3 +1,4 @@
+import { withoutPermission } from '../helpers/without-permission.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -59,10 +60,8 @@ test('public catalog and CMS lifecycle through HTTP', { skip: !enabled && 'Set T
   const password = 'LocalCms#123', hash = await hashPassword(password), branch = randomUUID(), far = randomUUID(), course = randomUUID();
   await pool.query(`INSERT INTO branches(id,code,name,short_label,address,district,city,phone) VALUES
     ($1,'hn','Hà Nội','HN','','','',''),($2,'dn','Đà Nẵng','DN','','','','')`, [branch, far]);
-  await pool.query("INSERT INTO roles(code,name,portal_type) VALUES('ADMIN','Quản trị','STAFF'),('ACADEMIC','Biên tập','STAFF')");
+  await pool.query("INSERT INTO roles(code,name,portal_type) VALUES('ADMIN','Quản trị','STAFF')");
   await seedRolePermissions(pool);
-  await pool.query(`INSERT INTO role_permissions(role_id,permission_id) SELECT r.id,p.id FROM roles r,permissions p WHERE r.code='ACADEMIC'
-    AND p.code=ANY($1::text[])`, [['news.view', 'news.create', 'news.update', 'jobs.view', 'jobs.create', 'jobs.update', 'achievements.view', 'achievements.create', 'achievements.update', 'center_info.view', 'center_info.update']]);
   async function staff(name: string, role: string, scope: string, location: string) {
     const user = randomUUID();
     await pool.query("INSERT INTO user_accounts(id,username,email,password_hash,account_type) VALUES($1,$2,$3,$4,'STAFF')", [user, name, name + '@example.test', hash]);
@@ -71,7 +70,7 @@ test('public catalog and CMS lifecycle through HTTP', { skip: !enabled && 'Set T
     await pool.query(`INSERT INTO user_role_assignments(user_id,role_id,scope_type,scope_ids) SELECT $1,id,$2,ARRAY[$3::uuid] FROM roles WHERE code=$4`, [user, scope, location, role]);
     return expect(await api('/auth/login', undefined, { identifier: name, password })).accessToken as string;
   }
-  const admin = await staff('admin12', 'ADMIN', 'ALL', branch), editor = await staff('editor12', 'ACADEMIC', 'BRANCH', branch), outside = await staff('outside12', 'ADMIN', 'BRANCH', far);
+  const admin = await staff('admin12', 'ADMIN', 'ALL', branch), editor = await staff('editor12', 'ADMIN', 'BRANCH', branch), outside = await staff('outside12', 'ADMIN', 'BRANCH', far);
   await pool.query("INSERT INTO course_catalogs(id,code,slug,name,target_score_label,status) VALUES($1,'CMS12','cms12','TOEIC 650','650','ACTIVE')", [course]);
   const save = (part: string, body: object, id?: string, token = admin) => api(root + '/' + part + (id ? '/' + id : ''), token, body, false, id ? 'PUT' : 'POST');
   const pub = (url: string) => api('/public/' + url);
@@ -98,7 +97,7 @@ test('public catalog and CMS lifecycle through HTTP', { skip: !enabled && 'Set T
     expect(await save('news', { ...n, thumbnail: 'blob:http://localhost/test' }), 422);
     expect(await save('news', { ...n, excerpt: 'x'.repeat(1024 * 1024) }), 413);
     expect(await save('news', { ...n, blocks: [{ id: 'x', type: 'link', label: 'bad', href: 'javascript:void(0)' }] }), 422);
-    expect(await save('news', { ...n, status: 'published' }, undefined, editor), 403);
+    expect(await withoutPermission('news.publish', () => save('news', { ...n, status: 'published' }, undefined, editor)), 403);
     const draft = expect(await save('news', n, undefined, editor), 201);
     expect(await pub('news/' + draft.id), 404);
     expect(await save('news', { ...n, id: randomUUID() }, draft.id), 400);
@@ -115,7 +114,7 @@ test('public catalog and CMS lifecycle through HTTP', { skip: !enabled && 'Set T
     const visible = expect(await pub('news/' + draft.id));
     assert.deepEqual(visible.content, ['Nội dung', 'Một', 'Hai']);
     assert.equal(visible.status, 'published');
-    expect(await save('news', { ...n, status: 'published' }, draft.id, editor), 403);
+    expect(await withoutPermission('news.publish', () => save('news', { ...n, status: 'published' }, draft.id, editor)), 403);
     expect(await save('news', { ...n, status: 'hidden' }, draft.id));
     expect(await pub('news/' + draft.id), 404);
     expect(await pub('articles/tin-thu'), 404);
@@ -133,7 +132,7 @@ test('public catalog and CMS lifecycle through HTTP', { skip: !enabled && 'Set T
     expect(await save('jobs', { ...job, branchId: 'unknown' }), 400);
     const draft = expect(await save('jobs', { ...job, status: 'draft' }, undefined, editor), 201);
     expect(await pub('careers/' + draft.id), 404);
-    expect(await save('jobs', job, draft.id, editor), 403);
+    expect(await withoutPermission('jobs.publish', () => save('jobs', job, draft.id, editor)), 403);
     const saved = expect(await save('jobs', job, draft.id));
     assert.equal(saved.branchLabel, 'Hà Nội');
     assert.equal(saved.quantity, 2);
@@ -164,7 +163,7 @@ test('public catalog and CMS lifecycle through HTTP', { skip: !enabled && 'Set T
     assert.equal(draft.totalScore, 850);
     assert.deepEqual(expect(await pub('achievements')), []);
     const authorized = { ...a, status: 'published', publicConsentGranted: true, consentNote: 'Có phiếu đồng ý' };
-    expect(await save('achievements', authorized, draft.id, editor), 403);
+    expect(await withoutPermission('achievements.publish', () => save('achievements', authorized, draft.id, editor)), 403);
     const published = expect(await save('achievements', { ...authorized, updatedAt: draft.updatedAt }, draft.id));
     const honor = expect(await pub('achievements'))[0];
     assert.equal(honor.courseName, 'TOEIC 650');
@@ -180,7 +179,7 @@ test('public catalog and CMS lifecycle through HTTP', { skip: !enabled && 'Set T
     assert.deepEqual(expect(await pub('articles?featured=true')), []);
     expect(await pub('articles?limit=-1'), 422);
     const path = root + '/achievements/' + draft.id + '/revoke-consent';
-    expect(await api(path, editor, { reasonNote: 'Thu hồi' }), 403);
+    expect(await withoutPermission('achievements.publish', () => api(path, editor, { reasonNote: 'Thu hồi' })), 403);
     expect(await api(path, outside, { reasonNote: 'Thu hồi' }), 403);
     const pair = await Promise.all([api(path, admin, { reasonNote: 'Học viên rút đồng ý' }), api(path, admin, { reasonNote: 'Học viên rút đồng ý' })]);
     for (const r of pair) { const revoked = expect(r); assert.equal(revoked.publicConsentGranted, false); assert.equal(revoked.status, 'hidden'); }

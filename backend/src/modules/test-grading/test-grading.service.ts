@@ -6,13 +6,13 @@ import { convertScores } from '../toeic-config/toeic-config.service.ts';
 import * as repo from './test-grading.repository.ts';
 
 const accuracy = (correct: number, total: number) => total ? Math.round(100 * correct / total) : 0;
-export async function gradeLocked(attempt: ExamAttempt, test: PublicTest, status: 'SUBMITTED' | 'EXPIRED', at: Date, db: DbClient = pool) {
+export async function gradeLocked(attempt: ExamAttempt, examParts: PublicTest['parts'], status: 'SUBMITTED' | 'EXPIRED', at: Date, db: DbClient = pool) {
   return inTransaction(async client => {
-    const keys = await repo.keys(test.id, attempt.selectedParts, client);
-    const pinned = await repo.scoring(test.id, client);
+    const keys = await repo.keys(attempt.testId, attempt.selectedParts, client);
+    const pinned = await repo.scoring(attempt.testId, client);
     const reviews: Record<string, object> = {};
     const sections = { listening: { correct: 0, total: 0 }, reading: { correct: 0, total: 0 } };
-    const parts = test.parts.filter(p => attempt.selectedParts.includes(p.partNumber));
+    const parts = examParts.filter(p => attempt.selectedParts.includes(p.partNumber));
     const flags = new Set(attempt.flaggedQuestionIds);
     const partStats = parts.map(part => {
       const questions = part.questionGroups.flatMap(group => group.questions);
@@ -43,7 +43,7 @@ export async function gradeLocked(attempt: ExamAttempt, test: PublicTest, status
     const { listening, reading } = sections;
     const totalQuestions = listening.total + reading.total, correctCount = listening.correct + reading.correct;
     const incorrectCount = partStats.reduce((sum, part) => sum + part.incorrectCount, 0);
-    const isFullTestScoreEligible = parts.length === test.parts.length;
+    const isFullTestScoreEligible = parts.length === examParts.length;
     let convertedListeningScore: number | null = null, convertedReadingScore: number | null = null;
     if (isFullTestScoreEligible && listening.total && reading.total) {
       if (pinned.conversion) {
@@ -60,7 +60,7 @@ export async function gradeLocked(attempt: ExamAttempt, test: PublicTest, status
     const allowed = attempt.selectedDuration * 60;
     const activeEnd = attempt.timerPausedAt ? Date.parse(attempt.timerPausedAt) : at.getTime();
     const actualDurationSeconds = Math.max(0, Math.min(allowed, allowed - Math.round((Date.parse(attempt.deadlineAt) - activeEnd) / 1000)));
-    await repo.finish(attempt.id, test.id, pinned.scale, status, at, {
+    await repo.finish(attempt.id, attempt.testId, pinned.scale, status, at, {
       totalQuestions, correctCount, incorrectCount,
       unansweredCount: totalQuestions - correctCount - incorrectCount, accuracyPercent: accuracy(correctCount, totalQuestions),
       listeningCorrect: listening.correct, listeningTotal: listening.total, readingCorrect: reading.correct, readingTotal: reading.total,

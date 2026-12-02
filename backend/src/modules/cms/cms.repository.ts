@@ -1,11 +1,11 @@
 import { pool, type DbClient } from '../../config/db.ts';
-import { academicParams } from '../../shared/types/academic-access.ts';
-import { scopedRecords, type SalesAccess, type SalesOwner } from '../../shared/types/sales-access.ts';
+import { contentParams } from '../../shared/types/content-access.ts';
+import { scopedRecords, type ContentAccess, type ContentOwner } from '../../shared/types/content-access.ts';
 import type { Center, Job, News, Achievement, ArticleQuery } from './cms.schema.ts';
 
 const tables = { news: 'news_posts', jobs: 'job_posts', achievements: 'student_achievements' } as const;
 export type Kind = keyof typeof tables;
-type RecordRow = SalesOwner & { data: (News | Job | Achievement) & { id: string; updatedAt: string } };
+type RecordRow = ContentOwner & { data: (News | Job | Achievement) & { id: string; updatedAt: string } };
 type CenterRow = Omit<Center, 'workingHours' | 'social'> & {
   hotlineHref: string;
   workingHours: { id?: string; label: string; hours?: string; time?: string; note?: string }[];
@@ -14,16 +14,16 @@ type CenterRow = Omit<Center, 'workingHours' | 'social'> & {
   updatedAt: Date;
   updatedBy: string;
 };
-export async function managed(kind: Kind, access: SalesAccess, db: DbClient = pool) {
+export async function managed(kind: Kind, access: ContentAccess, db: DbClient = pool) {
   return (await db.query<RecordRow>(`SELECT data FROM cms_${kind} WHERE ${scopedRecords} ORDER BY updated_at DESC,id`,
-    academicParams(access))).rows.map(r => r.data);
+    contentParams(access))).rows.map(r => r.data);
 }
 export async function record(kind: Kind, id: string, lock: boolean, db: DbClient = pool) {
   if (lock) await db.query(`SELECT id FROM ${tables[kind]} WHERE id::text=$1 FOR UPDATE`, [id]);
   return (await db.query<RecordRow>(`SELECT * FROM cms_${kind} WHERE id::text=$1`, [id])).rows[0];
 }
 export async function author(user: string, db: DbClient = pool) {
-  return (await db.query<SalesOwner>('SELECT user_id AS owner_id,department_id,branch_id FROM employee_profiles WHERE user_id=$1', [user])).rows[0];
+  return (await db.query<ContentOwner>('SELECT user_id AS owner_id,department_id,branch_id FROM employee_profiles WHERE user_id=$1', [user])).rows[0];
 }
 export async function branch(code: string, db: DbClient = pool) {
   return (await db.query<{ id: string; name: string }>('SELECT id,name FROM branches WHERE code=$1 AND is_active AND deleted_at IS NULL FOR SHARE', [code])).rows[0];

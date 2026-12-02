@@ -1,11 +1,11 @@
 import type { Request, Response } from 'express';
-import { salesAccess } from '../../shared/types/sales-access.ts';
+import { contentAccess } from '../../shared/types/content-access.ts';
 import { sendSuccess } from '../../shared/utils/response.ts';
 import * as tests from './test-authoring.service.ts';
 import type { DraftInput, SaveInput, Status } from './test-authoring.schema.ts';
 
 function access(req: Pick<Request, 'auth'>, permission: string) {
-  return salesAccess(req.auth!.staffSession!, permission);
+  return contentAccess(req.auth!.staffSession!, permission);
 }
 export async function list(req: Request, res: Response) {
   sendSuccess(res, await tests.list(access(req, 'tests.view')));

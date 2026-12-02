@@ -9,8 +9,6 @@ import { STAFF_ROLE_LABELS, hasPermission } from '@/services/permissions/permiss
 import { PageHeader } from '@/shared/components/PageHeader'
 import {
   AreaLineChart,
-  DonutBreakdownChart,
-  VerticalBarChart,
 } from '@/shared/components/SvgCharts'
 
 export function StaffDashboardPage() {
@@ -32,16 +30,14 @@ export function StaffDashboardPage() {
     )
   }
 
-  const enrollmentSeries =
-    period === '3m' ? data.monthlyEnrollments6M.slice(-3) : data.monthlyEnrollments6M
-  const revenueSeries =
-    period === '3m' ? data.monthlyRevenueMln6M.slice(-3) : data.monthlyRevenueMln6M
+  const inquiries = data.activity.map(x => ({ label: x.label, value: x.inquiries }))
+  const attempts = data.activity.map(x => ({ label: x.label, value: x.attempts }))
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={`Xin chào, ${user?.fullName ?? 'Nhân sự'}`}
-        description="Tổng quan chỉ số tuyển sinh, đào tạo và doanh thu trung tâm."
+        description="Theo dõi tư vấn, lịch khai giảng và hoạt động luyện đề."
         badge={
           user ? (
             <Badge tone="info">
@@ -117,64 +113,9 @@ export function StaffDashboardPage() {
         })}
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="rounded-2xl border border-[#DCEAF3] bg-white p-5 shadow-2xs">
-          <div className="mb-3">
-            <h2 className="text-base font-bold text-[#243B53]">Xu hướng tuyển sinh theo tháng</h2>
-            <p className="text-xs text-[#64748B]">Số lượng học viên ghi danh mới</p>
-          </div>
-          <AreaLineChart
-            title="Xu hướng tuyển sinh theo tháng"
-            points={enrollmentSeries}
-            fillId="dash-enroll-grad"
-            unitSuffix=" HV"
-          />
-        </div>
-
-        <div className="rounded-2xl border border-[#DCEAF3] bg-white p-5 shadow-2xs">
-          <div className="mb-3">
-            <h2 className="text-base font-bold text-[#243B53]">Doanh thu theo tháng (Triệu VNĐ)</h2>
-            <p className="text-xs text-[#64748B]">Thực thu ròng theo kỳ</p>
-          </div>
-          <VerticalBarChart
-            title="Doanh thu thực thu theo tháng"
-            points={revenueSeries}
-            barColor="#2878B8"
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="rounded-2xl border border-[#DCEAF3] bg-white p-5 shadow-2xs lg:col-span-7">
-          <div className="mb-4">
-            <h2 className="text-base font-bold text-[#243B53]">Cơ cấu học viên theo khóa học</h2>
-            <p className="text-xs text-[#64748B]">Phân bổ học viên theo chương trình đào tạo</p>
-          </div>
-          <DonutBreakdownChart
-            title="Cơ cấu học viên theo khóa học"
-            centerLabel="Học viên"
-            slices={data.studentsByCourse}
-          />
-        </div>
-
-        <div className="rounded-2xl border border-[#DCEAF3] bg-white p-5 shadow-2xs lg:col-span-5">
-          <h2 className="text-base font-bold text-[#243B53]">Tình trạng lớp đào tạo</h2>
-          <p className="mt-0.5 text-xs text-[#64748B]">Tổng hợp theo trạng thái vận hành</p>
-
-          <div className="mt-4 space-y-3">
-            {data.classStatusBreakdown.map((row) => (
-              <div
-                key={row.statusLabel}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EEF4F8] bg-[#F8FBFD] px-4 py-3"
-              >
-                <span className="min-w-0 text-sm font-semibold text-[#243B53]">
-                  {row.statusLabel}
-                </span>
-                <Badge tone={row.tone}>{row.count} lớp</Badge>
-              </div>
-            ))}
-          </div>
-        </div>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="rounded-xl border bg-white p-5"><h2>Đăng ký tư vấn theo tháng</h2><AreaLineChart title="Đăng ký tư vấn" points={inquiries} fillId="consultations" unitSuffix=" lượt" /></section>
+        <section className="rounded-xl border bg-white p-5"><h2>Lượt làm bài theo tháng</h2><AreaLineChart title="Lượt làm bài" points={attempts} fillId="attempts" unitSuffix=" lượt" /></section>
       </div>
     </div>
   )

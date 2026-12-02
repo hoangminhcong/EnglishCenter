@@ -1,14 +1,14 @@
 import { inTransaction, pool, type DbClient } from '../../config/db.ts';
 import { AppError } from '../../shared/errors/app-error.ts';
-import { requireAcademicAccess } from '../../shared/types/academic-access.ts';
-import { checkBodyId, type SalesAccess } from '../../shared/types/sales-access.ts';
+import { requireContentAccess } from '../../shared/types/content-access.ts';
+import { checkBodyId, type ContentAccess } from '../../shared/types/content-access.ts';
 import type { News, Job, Achievement, Center, ArticleQuery } from './cms.schema.ts';
 import * as repo from './cms.repository.ts';
 
 export const { managed, publicAchievements } = repo;
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 type Input = News | Job | Achievement;
-type Grants = { write: SalesAccess; publish: SalesAccess };
+type Grants = { write: ContentAccess; publish: ContentAccess };
 function isAchievement(input: Input): input is Achievement { return 'publicConsentGranted' in input; }
 function isJob(input: Input): input is Job { return 'position' in input; }
 export async function save(id: string | undefined, input: Input, grants: Grants, db: DbClient = pool) {
@@ -19,17 +19,17 @@ export async function save(id: string | undefined, input: Input, grants: Grants,
     if (id && !old) throw AppError.notFound('Không tìm thấy nội dung.');
     const owner = old ?? await repo.author(grants.write.userId, tx);
     if (!owner) throw AppError.forbidden('Thiếu hồ sơ nhân sự.');
-    if (old) requireAcademicAccess(grants.write, old);
+    if (old) requireContentAccess(grants.write, old);
     const branch = isJob(input) ? await repo.branch(input.branchId, tx) : undefined;
     if (isJob(input) && !branch) throw AppError.badRequest('Cơ sở tuyển dụng không hoạt động hoặc không tồn tại.');
     const destination = branch ? { ...owner, branch_id: branch.id } : owner;
-    requireAcademicAccess(grants.write, destination);
+    requireContentAccess(grants.write, destination);
     const prevStatus = old?.data.status ?? 'draft';
     const priorConsent = old && isAchievement(old.data) ? old.data.publicConsentGranted : false;
     if (input.status !== prevStatus || ['published', 'scheduled', 'closed'].includes(input.status)
       || (isAchievement(input) && priorConsent && !input.publicConsentGranted)) {
-      if (old) requireAcademicAccess(grants.publish, old);
-      requireAcademicAccess(grants.publish, destination);
+      if (old) requireContentAccess(grants.publish, old);
+      requireContentAccess(grants.publish, destination);
     }
     let saved: string;
     try {
@@ -55,11 +55,11 @@ export async function save(id: string | undefined, input: Input, grants: Grants,
     return (await repo.record(kind, saved, false, tx))!.data;
   }, db);
 }
-export async function revoke(id: string, reason: string, access: SalesAccess, db: DbClient = pool) {
+export async function revoke(id: string, reason: string, access: ContentAccess, db: DbClient = pool) {
   return inTransaction(async tx => {
     const row = await repo.record('achievements', id, true, tx);
     if (!row || !isAchievement(row.data)) throw AppError.notFound('Không tìm thấy thành tích.');
-    requireAcademicAccess(access, row);
+    requireContentAccess(access, row);
     if (!row.data.publicConsentGranted) return row.data;
     await repo.revoke(id, reason, tx);
     await repo.consentEvent(id, false, reason, access.userId, tx);

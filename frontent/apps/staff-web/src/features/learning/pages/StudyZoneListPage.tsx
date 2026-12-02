@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, FileEdit, Lock, Pencil, Plus, Power } from 'lucide-react'
+import { AlertTriangle, FileEdit, Pencil, Plus, Power } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -20,7 +20,7 @@ import {
   SelectField,
 } from '@english-center/ui'
 import { STUDY_LEVELS, type StudyLevel } from '@english-center/contracts'
-import { matchText, paginate, slugifyVi } from '@english-center/utils'
+import { matchText, paginate } from '@english-center/utils'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useStaffAuth } from '@/features/auth/hooks/useStaffAuth'
 import { learningApi } from '@/features/learning/api/learningApi'
@@ -77,7 +77,6 @@ export function StudyZoneListPage() {
   const [createExOpen, setCreateExOpen] = useState(false)
   const [createExError, setCreateExError] = useState<string | null>(null)
   const [newExTitle, setNewExTitle] = useState('')
-  const [newExCode, setNewExCode] = useState('')
   const [newExCategory, setNewExCategory] = useState<LockedStudyZoneCategorySlug>('grammar')
   const [newExTopicId, setNewExTopicId] = useState('')
 
@@ -126,10 +125,9 @@ export function StudyZoneListPage() {
       if (!matchedTopic) {
         throw new Error('Danh mục đã chọn chưa có Chủ đề hợp lệ. Vui lòng tạo Chủ đề trước.')
       }
-      const code = newExCode.trim() || 'SZ-NEW'
       return learningApi.saveSzExercise({
-        code,
-        slug: slugifyVi(newExTitle.trim() ? `${code}-${newExTitle}` : code),
+        code: '',
+        slug: '',
         category: newExCategory,
         topicId: matchedTopic.id,
         topicSlug: matchedTopic.slug,
@@ -236,7 +234,6 @@ export function StudyZoneListPage() {
       if (search.trim()) {
         return (
           matchText(tp.title, search) ||
-          matchText(tp.slug, search) ||
           matchText(tp.shortDescription, search)
         )
       }
@@ -302,7 +299,6 @@ export function StudyZoneListPage() {
                   const firstTopic = topics.find((t) => t.category === defaultCat)
                   setCreateExError(null)
                   setNewExTitle('')
-                  setNewExCode('')
                   setNewExCategory(defaultCat)
                   setNewExTopicId(firstTopic?.id ?? '')
                   setCreateExOpen(true)
@@ -495,7 +491,7 @@ export function StudyZoneListPage() {
                 <DataTableHead>
                   <tr>
                     <DataTableHeaderCell className="min-w-[220px]">
-                      Chủ đề học tập & Mã định danh
+                      Chủ đề học tập
                     </DataTableHeaderCell>
                     <DataTableHeaderCell className="whitespace-nowrap">
                       Danh mục
@@ -517,7 +513,7 @@ export function StudyZoneListPage() {
                       <DataTableCell>
                         <p className="font-bold text-[#243B53]">{tp.title}</p>
                         <p className="text-xs text-[#64748B]">
-                          Mã: <code>{tp.slug}</code> • {tp.shortDescription}
+                          {tp.shortDescription}
                         </p>
                       </DataTableCell>
                       <DataTableCell className="whitespace-nowrap">
@@ -576,10 +572,7 @@ export function StudyZoneListPage() {
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge tone="info">
-                      <Lock className="mr-1 h-3 w-3" />
-                      {cat.slug}
-                    </Badge>
+
                     <Badge tone={cat.isActive ? 'success' : 'neutral'}>
                       {cat.isActive ? 'Đang kích hoạt' : 'Tạm ẩn'}
                     </Badge>
@@ -588,9 +581,6 @@ export function StudyZoneListPage() {
                   <p className="mt-1 text-xs leading-relaxed text-[#64748B]">{cat.description}</p>
                   <p className="mt-2 text-xs font-semibold text-[#2878B8]">
                     {cat.topicsCount ?? 0} chủ đề • {cat.exercisesCount ?? 0} bài luyện tập
-                  </p>
-                  <p className="mt-2 rounded-lg bg-[#F5FAFE] px-2.5 py-1.5 text-xs text-[#2878B8]">
-                    Đường dẫn danh mục: <code>{cat.clientRoute}</code>
                   </p>
                 </div>
 
@@ -632,7 +622,7 @@ export function StudyZoneListPage() {
       {/* Modal sửa thông tin Danh mục Route cố định */}
       <Modal
         open={Boolean(catEditTarget)}
-        title={catEditTarget ? `Cập nhật danh mục /study-zone/${catEditTarget.slug}` : ''}
+        title={catEditTarget ? `Cập nhật danh mục ${catEditTarget.name}` : ''}
         onClose={() => setCatEditTarget(null)}
         footer={
           <>
@@ -701,7 +691,6 @@ export function StudyZoneListPage() {
               loading={createExerciseMutation.isPending}
               disabled={
                 !newExTitle.trim() ||
-                !newExCode.trim() ||
                 topicsForSelectedCategory.length === 0 ||
                 !topicsForSelectedCategory.some((t) => t.id === newExTopicId)
               }
@@ -719,18 +708,13 @@ export function StudyZoneListPage() {
             </div>
           )}
           <InputField
-            label="Mã bài luyện tập"
-            value={newExCode}
-            onChange={(e) => setNewExCode(e.target.value)}
-          />
-          <InputField
             label="Tiêu đề bài luyện tập"
             value={newExTitle}
             onChange={(e) => setNewExTitle(e.target.value)}
             placeholder="VD: Test 3 – Mệnh đề quan hệ rút gọn"
           />
           <SelectField
-            label="Danh mục kỹ năng (Khóa theo 3 route chuẩn)"
+            label="Danh mục kỹ năng"
             value={newExCategory}
             onChange={(e) => {
               const cat = e.target.value as LockedStudyZoneCategorySlug
@@ -805,7 +789,6 @@ export function StudyZoneListPage() {
               onClick={() =>
                 saveTopicMutation.mutate({
                   ...topicForm,
-                  slug: slugifyVi(topicForm.slug || topicForm.title),
                 })
               }
             >
@@ -843,16 +826,8 @@ export function StudyZoneListPage() {
               setTopicForm({
                 ...topicForm,
                 title,
-                slug: topicForm.id ? topicForm.slug : slugifyVi(title),
               })
             }}
-          />
-          <InputField
-            label="Mã định danh chủ đề (Slug)"
-            value={topicForm.slug}
-            onChange={(e) =>
-              setTopicForm({ ...topicForm, slug: slugifyVi(e.target.value) })
-            }
           />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <SelectField

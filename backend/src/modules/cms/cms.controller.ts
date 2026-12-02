@@ -1,20 +1,20 @@
 import type { Request, Response } from 'express';
-import { salesAccess } from '../../shared/types/sales-access.ts';
+import { contentAccess } from '../../shared/types/content-access.ts';
 import { sendSuccess } from '../../shared/utils/response.ts';
 import * as cms from './cms.service.ts';
 
 type StaffRequest = Request<{ id?: string }>;
 type Section = 'news' | 'jobs' | 'achievements';
 export const list = (kind: Section) => async (req: Request, res: Response) => {
-  sendSuccess(res, await cms.managed(kind, salesAccess(req.auth!.staffSession!, kind + '.view')));
+  sendSuccess(res, await cms.managed(kind, contentAccess(req.auth!.staffSession!, kind + '.view')));
 };
 export const save = (kind: Section) => async (req: StaffRequest, res: Response) => {
   const id = req.params.id, session = req.auth!.staffSession!;
-  const grants = { write: salesAccess(session, kind + (id ? '.update' : '.create')), publish: salesAccess(session, kind + '.publish') };
+  const grants = { write: contentAccess(session, kind + (id ? '.update' : '.create')), publish: contentAccess(session, kind + '.publish') };
   sendSuccess(res, await cms.save(id, req.body, grants), undefined, id ? 200 : 201);
 };
 export async function revoke(req: Request<{ id: string }>, res: Response) {
-  sendSuccess(res, await cms.revoke(req.params.id, req.body.reasonNote, salesAccess(req.auth!.staffSession!, 'achievements.publish')));
+  sendSuccess(res, await cms.revoke(req.params.id, req.body.reasonNote, contentAccess(req.auth!.staffSession!, 'achievements.publish')));
 }
 export async function center(_req: Request, res: Response) { sendSuccess(res, await cms.managedCenter()); }
 export async function updateCenter(req: Request, res: Response) { sendSuccess(res, await cms.updateCenter(req.body, req.auth!.userId)); }

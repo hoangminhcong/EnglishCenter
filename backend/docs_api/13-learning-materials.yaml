@@ -17,7 +17,7 @@ servers:
 - {url: 'http://127.0.0.1:3000/api/v1', description: Express local theo cấu hình mặc định}
 x-implementation-phase:
   number: 13
-  dependsOn: [01-auth.yaml, 04-courses-tuition.yaml, 06-class-syllabus.yaml, 08-academic-enrollment.yaml, 12-cms.yaml]
+  dependsOn: [01-auth.yaml, 04-courses-tuition.yaml, 06-schedules.yaml, 08-academic-enrollment.yaml, 12-cms.yaml]
   notes:
   - Biên tập tài liệu học, phạm vi public/course/class; 2 API articles dùng projection từ các nguồn được phép, gồm
     thành tích, tin bài và tài liệu thích hợp theo contract.
@@ -486,7 +486,7 @@ components:
       enum: [temporary, ready, failed]
     StaffLearningUpsertMaterialCreateBody:
       type: object
-      required: [code, slug, title, status, description, publicCategory, format, accessScope, targetRefLabel, media]
+      required: [title, status, description, publicCategory, format, accessScope, targetRefLabel, media]
       properties:
         code: {type: string}
         slug: {type: string}
@@ -508,7 +508,7 @@ components:
         id: {type: string}
     StaffLearningUpsertMaterialUpdateBody:
       type: object
-      required: [code, slug, title, status, description, publicCategory, format, accessScope, targetRefLabel, media]
+      required: [title, status, description, publicCategory, format, accessScope, targetRefLabel, media]
       properties:
         code: {type: string}
         slug: {type: string}

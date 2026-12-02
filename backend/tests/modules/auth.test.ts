@@ -187,7 +187,7 @@ test('Student Auth E2E flow: register -> duplicate conflict -> login -> me -> po
     assert.equal(loginBody.data.outcome, 'AUTHENTICATED');
     assert.equal(loginBody.data.session.accountType, 'STUDENT');
     assert.equal(loginBody.data.session.portal, 'CLIENT');
-    assert.equal(loginBody.data.session.defaultLandingRoute, '/student/dashboard');
+    assert.equal(loginBody.data.session.defaultLandingRoute, '/');
     assert.equal(loginBody.data.session.user.displayName, 'Học Viên Kiểm Thử');
 
     // 5. GET /auth/me works with HttpOnly cookie and with Bearer token
@@ -204,11 +204,7 @@ test('Student Auth E2E flow: register -> duplicate conflict -> login -> me -> po
 
     const portalUrl = `${baseUrl}/students/me/portal-overview`;
     const overview = await fetch(portalUrl, { headers: { Cookie: cookiePair } });
-    assert.equal(overview.status, 200);
-    const { data: portal } = await overview.json();
-    assert.equal(portal.student.fullName, 'Học Viên Kiểm Thử');
-    assert.equal(portal.hasEnrollment, false);
-    assert.equal(portal.classInfo, null);
+    assert.equal(overview.status, 404);
 
     const bearerMeRes = await fetch(`${baseUrl}/auth/me`, {
       headers: { Authorization: `Bearer ${loginBody.data.accessToken}` },
@@ -252,7 +248,7 @@ test('Student Auth E2E flow: register -> duplicate conflict -> login -> me -> po
       headers: { Cookie: cookiePair },
     });
     assert.equal(afterLogoutMe.status, 401);
-    assert.equal((await fetch(portalUrl, { headers: { Cookie: cookiePair } })).status, 401);
+    assert.equal((await fetch(`${baseUrl}/auth/me`, { headers: { Cookie: cookiePair } })).status, 401);
 
     // 8. Locked student cannot login (403 FORBIDDEN)
     await pool.query("UPDATE user_accounts SET status = 'LOCKED' WHERE id = $1", [createdUserId]);
@@ -351,7 +347,7 @@ test('Staff HTTP session enforces first login, live grants, own profile and cred
     await client.query(`INSERT INTO branches (id, code, name, short_label, address, district, city, phone)
       VALUES ($1, $2, 'Test', 'Test', 'Test', 'Test', 'Test', '0900000001')`, [branchId, suffix]);
     await client.query(`INSERT INTO departments (id, code, name) VALUES ($1, $2, 'Test')`, [departmentId, suffix]);
-    await client.query(`INSERT INTO roles (code,name,portal_type) VALUES ('SALES','Sales','STAFF') ON CONFLICT DO NOTHING`);
+    await client.query(`INSERT INTO roles (code,name,portal_type) VALUES ('ADMIN','Admin','STAFF') ON CONFLICT DO NOTHING`);
     await seedRolePermissions(client);
     await client.query(`INSERT INTO user_accounts (id, username, email, password_hash, account_type, provisioning_method,
       status, must_change_password) VALUES ($1, $2, $3, $4, 'STAFF', 'TEMPORARY_PASSWORD', 'PASSWORD_RESET_REQUIRED', true)`,
@@ -360,7 +356,7 @@ test('Staff HTTP session enforces first login, live grants, own profile and cred
       branch_id, department_id) VALUES ($1,$2,'Nhân viên Test','0912222222',$3,'EMPLOYEE',$4,$5)`,
       [userId, suffix, email, branchId, departmentId]);
     await client.query(`INSERT INTO user_role_assignments (user_id, role_id, scope_type, scope_ids)
-      SELECT $1, id, 'BRANCH', ARRAY[$2::uuid] FROM roles WHERE code='SALES'`, [userId, branchId]);
+      SELECT $1, id, 'BRANCH', ARRAY[$2::uuid] FROM roles WHERE code='ADMIN'`, [userId, branchId]);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -395,9 +391,9 @@ test('Staff HTTP session enforces first login, live grants, own profile and cred
     await t.test('staff DTO matches live assignments and profile edits only affect the owner', async () => {
       assert.equal(data.outcome, 'AUTHENTICATED');
       assert.equal(data.session.portal, 'STAFF');
-      assert.deepEqual(data.session.roles, ['SALES']);
-      assert.equal(data.session.defaultLandingRoute, '/sales/dashboard');
-      assert.deepEqual(data.session.scopes['sales.leads.view'], { type: 'BRANCH', scopeIds: [branchId] });
+      assert.deepEqual(data.session.roles, ['ADMIN']);
+      assert.equal(data.session.defaultLandingRoute, '/dashboard');
+      assert.deepEqual(data.session.scopes['consultations.view'], { type: 'BRANCH', scopeIds: [branchId] });
       assert.ok(!data.session.permissions.includes('accounts.grant_admin'));
       const me = await (await get('/me')).json();
       assert.deepEqual(me.data, data.session);
@@ -410,7 +406,7 @@ test('Staff HTTP session enforces first login, live grants, own profile and cred
       assert.equal(saved.status, 200);
       assert.equal((await saved.json()).data.session.employee.phone, '0901111111');
       await pool.query("UPDATE user_role_assignments SET scope_type='OWN', scope_ids='{}' WHERE user_id=$1", [userId]);
-      assert.equal((await (await get('/me')).json()).data.scopes['sales.leads.view'].type, 'OWN');
+      assert.equal((await (await get('/me')).json()).data.scopes['consultations.view'].type, 'OWN');
     });
 
     await t.test('changing password keeps the current session, revokes others and records the change', async () => {

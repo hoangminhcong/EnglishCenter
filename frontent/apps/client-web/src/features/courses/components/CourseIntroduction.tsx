@@ -4,13 +4,11 @@ import type { CourseIntroductionSection } from '@/features/courses/types'
 
 interface CourseIntroductionProps {
   courseName: string
-  fallbackImage?: string
   introduction?: CourseIntroductionSection
 }
 
 export default function CourseIntroduction({
   courseName,
-  fallbackImage,
   introduction,
 }: CourseIntroductionProps) {
   if (!introduction) return null
@@ -18,21 +16,16 @@ export default function CourseIntroduction({
   const hasParagraphs = introduction.paragraphs.length > 0
   const hasBullets = (introduction.bullets?.length ?? 0) > 0
 
-  if (!hasParagraphs && !hasBullets) return null
+  if (!hasParagraphs && !hasBullets && !introduction.images?.length) return null
 
-  const images =
-    introduction.images && introduction.images.length > 0
-      ? introduction.images
-      : fallbackImage
-        ? [{ src: fallbackImage, alt: courseName }]
-        : []
+  const images = introduction.images ?? []
 
   return (
     <section className="bg-white py-14 sm:py-20">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-12 text-center">
           <CourseSectionTitle variant="on-white">
-            {introduction.heading || 'GIỚI THIỆU KHÓA HỌC'}
+            GIỚI THIỆU KHÓA HỌC
           </CourseSectionTitle>
         </div>
 

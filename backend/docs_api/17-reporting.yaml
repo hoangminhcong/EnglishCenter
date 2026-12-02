@@ -1,0 +1,24 @@
+openapi: 3.1.0
+info:
+  title: English Center — Dashboard và báo cáo
+  version: 2.0.0
+servers:
+  - url: /api/v1
+paths:
+  /staff/dashboard/overview:
+    get:
+      summary: Tổng số khóa, lịch và số đăng ký tư vấn, lượt làm bài trong kỳ
+      parameters:
+        - {name: period, in: query, required: true, schema: {type: string, enum: [3m, 6m]}}
+      responses:
+        '200': {description: Bao gồm data.kpis và data.activity theo tháng tại Việt Nam}
+        '403': {description: Cần quyền dashboard.view toàn trung tâm}
+  /staff/reports/summary:
+    get:
+      summary: Lượt thi theo đề và bộ đề trong kỳ
+      parameters:
+        - {name: period, in: query, required: true, schema: {type: string, enum: [3m, 6m]}}
+        - {name: branchId, in: query, required: true, schema: {type: string}, description: ALL hoặc mã cơ sở}
+      responses:
+        '200': {description: Bao gồm data.topTestsTable và data.testOnlineAttemptsByCollection}
+        '403': {description: Cần quyền reports.view toàn trung tâm}

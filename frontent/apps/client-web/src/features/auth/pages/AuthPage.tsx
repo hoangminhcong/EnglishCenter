@@ -47,7 +47,7 @@ export function AuthPage({ defaultTab = 'login' }: AuthPageProps) {
   // Chỉ dùng đường dẫn nội bộ hợp lệ. Mặc định là trang tổng quan học viên.
   const redirectPath = sanitizeClientInternalPath(
     rawFrom,
-    user?.defaultLandingRoute ?? '/student/dashboard',
+    user?.defaultLandingRoute ?? '/',
   )
 
   // Người đã có phiên đăng nhập được đưa thẳng đến trang cần mở.

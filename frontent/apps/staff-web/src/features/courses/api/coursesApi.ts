@@ -1,5 +1,4 @@
-import type { CourseVisibilityStatus } from '@english-center/contracts'
-import { isValidSlug } from '@english-center/utils'
+import type { CourseVisibilityStatus, ManagedCourseContent } from '@english-center/contracts'
 import { STAFF_API_ENDPOINTS } from '@/services/api/endpoints'
 import { StaffApiClientError, staffHttpClient } from '@/services/api/httpClient'
 import type { CourseLookup, ManagedCourseRecord, UpsertCourseInput } from '@/features/courses/types/courses.types'
@@ -14,23 +13,8 @@ export const coursesApi = {
   },
 
   async upsertCourse(input: UpsertCourseInput): Promise<ManagedCourseRecord> {
-    const normalizedSlug = input.slug.trim().toLowerCase()
-    const normalizedCode = input.code.trim().toUpperCase()
-    const normalizedName = input.name.trim()
-
-    if (!normalizedName || !normalizedCode || !normalizedSlug) {
-      throw new StaffApiClientError(
-        'Vui lòng nhập đầy đủ Tên khóa học, Mã khóa học và Đường dẫn slug.',
-        400,
-      )
-    }
-
-    if (!isValidSlug(normalizedSlug)) {
-      throw new StaffApiClientError(
-        'Slug khóa học chỉ được chứa chữ thường a–z, chữ số 0–9 và dấu gạch ngang (-).',
-        422,
-      )
-    }
+    const { code: _code, slug: _slug, ...payload } = input
+    if (!payload.name.trim()) throw new StaffApiClientError('Vui lòng nhập tên khóa học.', 400)
 
     if (!Number.isFinite(input.sessionsCount) || input.sessionsCount < 1) {
       throw new StaffApiClientError('Tổng số buổi học phải từ 1 buổi trở lên.', 422)
@@ -43,10 +27,18 @@ export const coursesApi = {
     if (input.id) {
       return staffHttpClient.put<ManagedCourseRecord>(
         STAFF_API_ENDPOINTS.courses.detail(input.id),
-        input,
+        payload,
       )
     }
-    return staffHttpClient.post<ManagedCourseRecord>(STAFF_API_ENDPOINTS.courses.list, input)
+    return staffHttpClient.post<ManagedCourseRecord>(STAFF_API_ENDPOINTS.courses.list, payload)
+  },
+
+  getContent(id: string) {
+    return staffHttpClient.get<ManagedCourseContent>(STAFF_API_ENDPOINTS.courses.content(id))
+  },
+
+  saveContent(id: string, content: ManagedCourseContent) {
+    return staffHttpClient.put<ManagedCourseContent>(STAFF_API_ENDPOINTS.courses.content(id), content)
   },
 
   async setCourseStatus(
